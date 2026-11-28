@@ -1,0 +1,173 @@
+"""The circuits do what the README says they do."""
+
+import itertools
+
+import numpy as np
+import pennylane as qml
+import pytest
+from pennylane import numpy as pnp
+
+from qvc import circuits
+from tests import reference as ref
+
+
+def _vqc_state(x, w):
+    n, layers = w.shape[1], w.shape[0]
+
+    @qml.qnode(qml.device("default.qubit", wires=n))
+    def c():
+        circuits.vqc_ops(x, w, n, layers)
+        return qml.state()
+
+    return np.asarray(c())
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 4])
+def test_vqc_state_matches_independent_numpy_simulator(n):
+    rng = np.random.default_rng(n)
+    for _ in range(3):
+        x = rng.uniform(0, 1, n)
+        w = rng.uniform(0, 2 * np.pi, (3, n, 2))
+        np.testing.assert_allclose(_vqc_state(x, w), ref.vqc_state(x, w), atol=1e-12)
+
+
+@pytest.mark.parametrize("n", [2, 4])
+def test_class_probability_is_the_born_probability_of_reading_1_on_qubit_0(n):
+    rng = np.random.default_rng(0)
+    x = rng.uniform(0, 1, (5, n))
+    w = rng.uniform(0, 2 * np.pi, (3, n, 2))
+
+    @qml.qnode(qml.device("default.qubit", wires=n))
+    def probs(xi):
+        circuits.vqc_ops(xi, w, n, 3)
+        return qml.probs(wires=0)
+
+    p = np.asarray(circuits.vqc_prob(x, w.reshape(-1), n, 3))
+    expected = np.array([np.asarray(probs(xi))[1] for xi in x])
+    np.testing.assert_allclose(p, expected, atol=1e-12)
+    psi = [ref.vqc_state(xi, w) for xi in x]
+    np.testing.assert_allclose(p, [(1 - ref.expval_z0(s)) / 2 for s in psi], atol=1e-12)
+
+
+def test_batched_call_equals_one_call_per_row():
+    rng = np.random.default_rng(1)
+    x = rng.uniform(0, 1, (6, 3))
+    w = rng.uniform(0, 2 * np.pi, 18)
+    batched = np.asarray(circuits.vqc_prob(x, w, 3, 3))
+    single = [float(circuits.vqc_prob(xi, w, 3, 3)) for xi in x]
+    np.testing.assert_allclose(batched, single, atol=1e-12)
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_iqp_feature_map_matches_numpy_and_the_pennylane_template(n):
+    rng = np.random.default_rng(n)
+    for bw in (0.1, 1.0):
+        x = rng.uniform(0, 1, n)
+        ours = circuits.iqp_states(x, bw, 2)[0]
+        np.testing.assert_allclose(ours, ref.iqp_state(x, bw, 2), atol=1e-12)
+
+        @qml.qnode(qml.device("default.qubit", wires=n))
+        def template(x=x, bw=bw):
+            qml.IQPEmbedding(bw * np.pi * x, wires=range(n), n_repeats=2)
+            return qml.state()
+
+        assert abs(np.vdot(np.asarray(template()), ours)) == pytest.approx(1.0, abs=1e-12)
+
+
+def test_inverse_ops_undo_the_feature_map():
+    rng = np.random.default_rng(2)
+    x = rng.uniform(0, 1, (4, 3))
+    p00 = circuits.kernel_entries(x, x, 0.7, 2)
+    np.testing.assert_allclose(p00, 1.0, atol=1e-12)
+
+
+@pytest.mark.parametrize("n", [2, 4])
+def test_kernel_from_statevectors_equals_the_compute_uncompute_circuit(n):
+    rng = np.random.default_rng(3)
+    xa, xb = rng.uniform(0, 1, (8, n)), rng.uniform(0, 1, (8, n))
+    for bw in (0.2, 1.0):
+        k = circuits.fidelity_kernel(circuits.iqp_states(xa, bw, 2), circuits.iqp_states(xb, bw, 2))
+        np.testing.assert_allclose(np.diag(k), circuits.kernel_entries(xa, xb, bw, 2), atol=1e-12)
+
+
+def test_kernel_matrix_is_a_valid_kernel():
+    rng = np.random.default_rng(4)
+    x = rng.uniform(0, 1, (30, 4))
+    s = circuits.iqp_states(x, 0.5, 2)
+    k = circuits.fidelity_kernel(s, s)
+    np.testing.assert_allclose(k, k.T, atol=1e-12)
+    np.testing.assert_allclose(np.diag(k), 1.0, atol=1e-12)
+    assert k.min() >= 0 and k.max() <= 1 + 1e-12
+    assert np.linalg.eigvalsh(k).min() > -1e-10
+
+
+def test_parameter_shift_rule_gives_the_backprop_gradient():
+    """d<Z>/dtheta = (<Z>(theta + pi/2) - <Z>(theta - pi/2)) / 2 for every RY and RZ weight: the rule a QPU
+    would use to get gradients, against the simulator's automatic differentiation."""
+    n, layers = 3, 2
+    rng = np.random.default_rng(5)
+    x = rng.uniform(0, 1, n)
+    w = rng.uniform(0, 2 * np.pi, 2 * n * layers)
+
+    def z(wf):
+        return circuits.vqc_qnode(n, layers, 0.0)(x, wf.reshape(layers, n, 2))
+
+    auto = np.asarray(qml.grad(z)(pnp.array(w, requires_grad=True)))
+    shift = np.zeros_like(w)
+    for k in range(len(w)):
+        e = np.zeros_like(w)
+        e[k] = np.pi / 2
+        shift[k] = (float(z(pnp.array(w + e))) - float(z(pnp.array(w - e)))) / 2
+    np.testing.assert_allclose(shift, auto, atol=1e-10)
+
+
+def test_depolarizing_noise_with_tiny_p_equals_the_noiseless_circuit():
+    rng = np.random.default_rng(6)
+    x = rng.uniform(0, 1, (5, 3))
+    w = rng.uniform(0, 2 * np.pi, 18)
+    np.testing.assert_allclose(
+        np.asarray(circuits.vqc_prob(x, w, 3, 3, 1e-12)), np.asarray(circuits.vqc_prob(x, w, 3, 3)), atol=1e-9
+    )
+    np.testing.assert_allclose(
+        circuits.kernel_entries(x[:4], x[1:], 0.5, 2, 1e-12), circuits.kernel_entries(x[:4], x[1:], 0.5, 2), atol=1e-9
+    )
+
+
+def test_noise_pulls_the_class_probability_towards_one_half():
+    rng = np.random.default_rng(7)
+    x = rng.uniform(0, 1, (40, 4))
+    w = rng.uniform(0, 2 * np.pi, 24)
+    margins = [np.mean(np.abs(np.asarray(circuits.vqc_prob(x, w, 4, 3, p)) - 0.5)) for p in (0, 0.003, 0.01, 0.03)]
+    assert all(a > b for a, b in itertools.pairwise(margins))
+    # p = 3/4 is the completely depolarizing channel: the state is maximally mixed after every gate
+    np.testing.assert_allclose(np.asarray(circuits.vqc_prob(x[:3], w, 4, 3, 0.75)), 0.5, atol=1e-12)
+
+
+@pytest.mark.parametrize("p", [0.001, 0.01, 0.05])
+def test_heisenberg_form_of_the_noisy_kernel_equals_the_noisy_circuit(p):
+    """noisy_kernel builds every entry from two density matrices; kernel_entries runs the noisy compute-uncompute
+    circuit itself, one pair at a time."""
+    rng = np.random.default_rng(9)
+    xa, xb = rng.uniform(0, 1, (4, 3)), rng.uniform(0, 1, (3, 3))
+    fast = circuits.noisy_kernel(xa, xb, 0.5, 2, p)
+    for i in range(4):
+        direct = circuits.kernel_entries(np.repeat(xa[i : i + 1], 3, axis=0), xb, 0.5, 2, p)
+        np.testing.assert_allclose(fast[i], direct, atol=1e-12)
+
+
+def test_noise_lowers_the_kernel_diagonal_towards_one_over_2_to_the_n():
+    rng = np.random.default_rng(8)
+    x = rng.uniform(0, 1, (3, 3))
+    d = [circuits.kernel_entries(x, x, 0.5, 2, p) for p in (0.001, 0.01, 0.1)]
+    assert np.all(d[0] < 1) and np.all(d[0] > d[1]) and np.all(d[1] > d[2])
+    np.testing.assert_allclose(circuits.kernel_entries(x, x, 0.5, 2, 0.75), 1 / 2**3, atol=1e-12)
+
+
+def test_teacher_labels_follow_the_sign_of_the_teacher_circuit():
+    from qvc import data
+
+    cfg = {"data_seed": 0, "circuit_samples": 50, "circuit_qubits": 3, "circuit_margin": 0.1, "layers": 2}
+    x, y = data.raw_dataset("circuit_labels", cfg)
+    z = circuits.teacher_z(x, 2, 0)
+    assert np.all(np.abs(z) >= 0.1)
+    np.testing.assert_array_equal(y, (z < 0).astype(int))

@@ -1,0 +1,202 @@
+"""The quantum circuits, written gate by gate in PennyLane so that a noise channel can follow every gate.
+
+Two circuits:
+
+* ``vqc``: a variational classifier with data re-uploading. Each of L layers encodes the features
+  (one RY(pi * x_i) per qubit), then applies trainable RZ and RY on every qubit and a ring of CNOTs.
+  The output is the expectation of Z on qubit 0. The class probability is the Born probability of
+  reading 1 on qubit 0: p(y=1) = (1 - <Z_0>) / 2. No classical bias or scale is added.
+
+* ``iqp``: the feature map of the quantum kernel, an IQP-type embedding (Havlicek et al. 2019, the
+  layout of ``qml.IQPEmbedding``): per repeat, H on every qubit, RZ(a_i), and ZZ(a_i * a_j) on every pair,
+  with a_i = bandwidth * pi * x_i. The kernel is the fidelity k(x, x') = |<psi(x)|psi(x')>|^2, which a QPU
+  estimates as the probability of reading 0...0 after U(x')^dagger U(x).
+
+Noise model: a single-qubit depolarizing channel with probability p on every wire a gate touched,
+after every gate (``default.mixed``). p = 0 gives the noiseless circuit.
+"""
+
+from __future__ import annotations
+
+from functools import cache
+from itertools import combinations
+
+import numpy as onp
+import pennylane as qml
+from pennylane import numpy as pnp
+
+
+def _noise(p: float, wires) -> None:
+    if p > 0:
+        for w in wires:
+            qml.DepolarizingChannel(p, wires=w)
+
+
+def ring(n: int) -> list[tuple[int, int]]:
+    """CNOT pairs of the entangling ring. Two qubits get one CNOT, not a back-and-forth pair."""
+    if n == 1:
+        return []
+    if n == 2:
+        return [(0, 1)]
+    return [(i, (i + 1) % n) for i in range(n)]
+
+
+def vqc_ops(x, weights, n: int, layers: int, p: float = 0.0) -> None:
+    """Gate sequence of the classifier. x has shape (n,) or (batch, n); weights has shape (layers, n, 2) or
+    (batch, layers, n, 2)."""
+    for layer in range(layers):
+        for i in range(n):
+            qml.RY(onp.pi * x[..., i], wires=i)
+            _noise(p, [i])
+        for i in range(n):
+            qml.RZ(weights[..., layer, i, 0], wires=i)
+            _noise(p, [i])
+            qml.RY(weights[..., layer, i, 1], wires=i)
+            _noise(p, [i])
+        for a, b in ring(n):
+            qml.CNOT(wires=[a, b])
+            _noise(p, [a, b])
+
+
+def vqc_param_count(n: int, layers: int) -> int:
+    return 2 * n * layers
+
+
+def iqp_ops(x, n: int, bandwidth: float, repeats: int, p: float = 0.0, noise_first: bool = False) -> None:
+    """Gate sequence of the feature map. With p > 0 the channel acts on a gate's wires after the gate, or before it
+    when noise_first is set (used for the Heisenberg-picture form of the noisy kernel, see noisy_kernel)."""
+    a = bandwidth * onp.pi * x
+
+    def gate(op, wires, *args):
+        if noise_first:
+            _noise(p, wires)
+        op(*args, wires=wires)
+        if not noise_first:
+            _noise(p, wires)
+
+    for _ in range(repeats):
+        for i in range(n):
+            gate(qml.Hadamard, [i])
+        for i in range(n):
+            gate(qml.RZ, [i], a[..., i])
+        for i, j in combinations(range(n), 2):
+            gate(qml.IsingZZ, [i, j], a[..., i] * a[..., j])
+
+
+@cache
+def _device(name: str, n: int):
+    return qml.device(name, wires=n)
+
+
+@cache
+def vqc_qnode(n: int, layers: int, p: float = 0.0):
+    """QNode (x, weights) -> <Z_0>. Noiseless on default.qubit (backprop), noisy on default.mixed."""
+    dev = _device("default.mixed" if p > 0 else "default.qubit", n)
+
+    @qml.qnode(dev, interface="autograd", diff_method="backprop")
+    def circuit(x, weights):
+        vqc_ops(x, weights, n, layers, p)
+        return qml.expval(qml.PauliZ(0))
+
+    return circuit
+
+
+def vqc_prob(x, flat_weights, n: int, layers: int, p: float = 0.0):
+    """p(y=1) for every row of x: the Born probability of reading 1 on qubit 0."""
+    w = flat_weights.reshape(layers, n, 2)
+    z = vqc_qnode(n, layers, p)(x, w)
+    return (1.0 - z) / 2.0
+
+
+@cache
+def _iqp_state_qnode(n: int, repeats: int):
+    @qml.qnode(_device("default.qubit", n), interface="numpy")
+    def circuit(x, bandwidth):
+        iqp_ops(x, n, bandwidth, repeats)
+        return qml.state()
+
+    return circuit
+
+
+def iqp_states(x: onp.ndarray, bandwidth: float, repeats: int) -> onp.ndarray:
+    """Statevectors psi(x) for every row of x, shape (batch, 2**n)."""
+    x = onp.atleast_2d(x)
+    return onp.asarray(_iqp_state_qnode(x.shape[1], repeats)(x, bandwidth))
+
+
+def fidelity_kernel(states_a: onp.ndarray, states_b: onp.ndarray) -> onp.ndarray:
+    return onp.abs(states_a.conj() @ states_b.T) ** 2
+
+
+@cache
+def _kernel_circuit_qnode(n: int, repeats: int, p: float):
+    """The circuit a QPU runs for one kernel entry: U(x), then U(x')^dagger gate by gate in reverse order,
+    then read every qubit. With p > 0 the channel follows every gate of both halves."""
+    dev = _device("default.mixed" if p > 0 else "default.qubit", n)
+
+    @qml.qnode(dev, interface="numpy")
+    def circuit(xa, xb, bandwidth):
+        iqp_ops(xa, n, bandwidth, repeats, p)
+        iqp_inverse_ops(xb, n, bandwidth, repeats, p)
+        return qml.probs(wires=range(n))
+
+    return circuit
+
+
+def iqp_inverse_ops(x, n: int, bandwidth: float, repeats: int, p: float = 0.0) -> None:
+    """U(x)^dagger written out gate by gate (reverse order, negated angles), so noise can follow each gate."""
+    a = bandwidth * onp.pi * x
+    for _ in range(repeats):
+        for i, j in reversed(list(combinations(range(n), 2))):
+            qml.IsingZZ(-a[..., i] * a[..., j], wires=[i, j])
+            _noise(p, [i, j])
+        for i in reversed(range(n)):
+            qml.RZ(-a[..., i], wires=i)
+            _noise(p, [i])
+        for i in reversed(range(n)):
+            qml.Hadamard(wires=i)
+            _noise(p, [i])
+
+
+def kernel_entries(xa: onp.ndarray, xb: onp.ndarray, bandwidth: float, repeats: int, p: float = 0.0) -> onp.ndarray:
+    """P(0...0) of the compute-uncompute circuit for the row pairs (xa[k], xb[k])."""
+    n = xa.shape[-1]
+    probs = _kernel_circuit_qnode(n, repeats, p)(xa, xb, bandwidth)
+    return onp.asarray(probs)[..., 0]
+
+
+@cache
+def _iqp_density_qnode(n: int, repeats: int, p: float, noise_first: bool):
+    @qml.qnode(_device("default.mixed", n), interface="numpy")
+    def circuit(x, bandwidth):
+        iqp_ops(x, n, bandwidth, repeats, p, noise_first)
+        return qml.density_matrix(wires=range(n))
+
+    return circuit
+
+
+def iqp_densities(x: onp.ndarray, bandwidth: float, repeats: int, p: float, noise_first: bool) -> onp.ndarray:
+    x = onp.atleast_2d(x)
+    return onp.asarray(_iqp_density_qnode(x.shape[1], repeats, p, noise_first)(x, bandwidth))
+
+
+def noisy_kernel(xa: onp.ndarray, xb: onp.ndarray, bandwidth: float, repeats: int, p: float) -> onp.ndarray:
+    """K[i, j] = P(0...0) of the noisy compute-uncompute circuit U(xa_i), then U(xb_j)^dagger, without simulating
+    one circuit per pair. In the Heisenberg picture the noisy uncompute half, run backwards on |0...0><0...0|, is
+    the feature map of xb_j with each channel moved in front of its gate (the depolarizing channel is its own
+    adjoint). So K[i, j] = tr(rho(xa_i) sigma(xb_j)): two density matrices per sample instead of one circuit per
+    pair. A test checks this against kernel_entries, which runs the circuit itself."""
+    rho = iqp_densities(xa, bandwidth, repeats, p, noise_first=False)
+    sigma = iqp_densities(xb, bandwidth, repeats, p, noise_first=True)
+    d = rho.shape[-1] ** 2
+    return onp.real(rho.reshape(-1, d) @ sigma.reshape(-1, d).conj().T)
+
+
+def teacher_z(x: onp.ndarray, layers: int, seed: int) -> onp.ndarray:
+    """<Z_0> of a classifier circuit of the same shape as the VQC with random weights. The labels of the
+    circuit_labels dataset are y = 1 where this is below 0, a rule the VQC can represent exactly, so that
+    dataset is built in the quantum model's favour."""
+    n = x.shape[1]
+    rng = onp.random.default_rng(seed + 1_000)
+    w = pnp.array(rng.uniform(0, 2 * onp.pi, size=(layers, n, 2)), requires_grad=False)
+    return onp.asarray(vqc_qnode(n, layers, 0.0)(x, w))
