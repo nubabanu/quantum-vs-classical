@@ -1,7 +1,17 @@
 # quantum-vs-classical
 
+[![ci](https://github.com/zuhalsicim/quantum-vs-classical/actions/workflows/ci.yml/badge.svg)](https://github.com/zuhalsicim/quantum-vs-classical/actions/workflows/ci.yml)
+
 Can a small quantum model beat a classical model that gets the same data, the same tuning and about the same
-number of parameters? I built a variational quantum classifier (VQC) and a quantum kernel SVM in PennyLane and
+number of parameters? No. On none of the four datasets was the better quantum model more accurate than the best
+classical one, and on breast cancer it was 0.7 points worse (95 % interval -1.1 to -0.3). The numbers are in
+[`results/summary.json`](results/summary.json), and [CI](https://github.com/zuhalsicim/quantum-vs-classical/actions/workflows/ci.yml)
+rebuilds that summary from the raw records and checks every number in this file against it.
+
+To reproduce: `python -m qvc.run --config configs/full.json --results results` (88 minutes with 10 worker
+processes on a 16-thread AMD CPU; `configs/smoke.json` runs the same pipeline in seconds).
+
+I built a variational quantum classifier (VQC) and a quantum kernel SVM in PennyLane and
 measured them against logistic regression, an RBF SVM and a small MLP on four datasets, over 10 train/test
 splits, with paired statistics. Everything runs on a CPU simulator, with shot noise, a depolarizing noise model and
 2 to 10 qubits.
