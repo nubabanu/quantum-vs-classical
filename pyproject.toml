@@ -15,3 +15,6 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.typos.default.extend-words]
+ba = "ba"  # Jimmy Ba, of Kingma and Ba (Adam)
