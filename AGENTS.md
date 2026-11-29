@@ -1,7 +1,7 @@
-# AGENTS.md
+# Working on this repository
 
-How to work on this repository, for people and coding agents alike. Why each tool
-and setting is there: [DECISIONS.md](DECISIONS.md).
+How to set it up, run the checks and make a change. Why each tool and setting is
+there: [DECISIONS.md](DECISIONS.md).
 
 ## Set up, test, lint
 
@@ -17,6 +17,14 @@ python scripts/check_summary.py                      # the summary follows from 
 pre-commit run --all-files                           # every hook, as CI runs them
 ```
 
+## Layout
+
+- `qvc/`: the package: data, circuits, kernels, models, statistics, `run.py` for a whole run and `summary.py`.
+- `configs/`: `full.json`, the published run, and `smoke.json`, the same pipeline in seconds.
+- `results/`: `runs.json` (every model on every split), `environment.json` and `summary.json`.
+- `scripts/`: `make_tables.py`, `recount.py`, and `check_summary.py`, which checks that the summary follows from the raw records.
+- `tests/`: the tests.
+
 ## Rules for every change
 
 - Every number in the README comes from a file in `results/` or from the config. `scripts/make_tables.py` writes the results block and `scripts/recount.py` finds any number that does not; never type a number by hand.
@@ -24,4 +32,4 @@ pre-commit run --all-files                           # every hook, as CI runs th
 - No dead code: no unused functions, arguments, settings or commented-out code.
 - Comments say why, not what: no section banners, no emoji, no docstrings that repeat the signature, no marketing words.
 - A new dependency, tool, limit or threshold gets a short entry in DECISIONS.md: why, and which alternative was rejected.
-- Commits are authored as `Zuhal Karadavut <94466074+zuhalsicim@users.noreply.github.com>`, with no co-author and no "generated with" lines.
+- Commits are authored as `Zuhal Karadavut <94466074+zuhalsicim@users.noreply.github.com>`; a message says what changed and why, with no trailers.
