@@ -6,8 +6,10 @@ from __future__ import annotations
 
 import time
 import warnings
+from typing import Any
 
 import numpy as onp
+import numpy.typing as npt
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics.pairwise import rbf_kernel
 from sklearn.model_selection import GridSearchCV, StratifiedKFold
@@ -15,25 +17,35 @@ from sklearn.svm import SVC
 
 from qvc import circuits
 
+FloatArray = npt.NDArray[onp.float64]
+IntArray = npt.NDArray[onp.int_]
+
 
 def folds(seed: int) -> StratifiedKFold:
     return StratifiedKFold(n_splits=3, shuffle=True, random_state=seed)
 
 
-def quantum_grams(x_train, x_test, bandwidth: float, repeats: int):
+def quantum_grams(
+    x_train: FloatArray, x_test: FloatArray, bandwidth: float, repeats: int
+) -> tuple[FloatArray, FloatArray]:
     s_tr = circuits.iqp_states(x_train, bandwidth, repeats)
     s_te = circuits.iqp_states(x_test, bandwidth, repeats)
     return circuits.fidelity_kernel(s_tr, s_tr), circuits.fidelity_kernel(s_te, s_tr)
 
 
-def rbf_grams(x_train, x_test, gamma: float):
-    return rbf_kernel(x_train, x_train, gamma=gamma), rbf_kernel(x_test, x_train, gamma=gamma)
+def rbf_grams(x_train: FloatArray, x_test: FloatArray, gamma: float) -> tuple[FloatArray, FloatArray]:
+    return (
+        onp.asarray(rbf_kernel(x_train, x_train, gamma=gamma), dtype=onp.float64),
+        onp.asarray(rbf_kernel(x_test, x_train, gamma=gamma), dtype=onp.float64),
+    )
 
 
-def tune_svm(grams: dict, y_train, cs: list[float], seed: int):
+def tune_svm(
+    grams: dict[float, tuple[FloatArray, FloatArray]], y_train: IntArray, cs: list[float], seed: int
+) -> tuple[float, float, float]:
     """grams maps a bandwidth to (K_train, K_test). Returns the chosen bandwidth and C, picked by 3-fold
     cross-validated accuracy (ties: the first in grid order), refitted on the whole training part."""
-    best = None
+    best: tuple[float, float, float] | None = None
     for bw, (k_tr, _) in grams.items():
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -41,27 +53,32 @@ def tune_svm(grams: dict, y_train, cs: list[float], seed: int):
                 k_tr, y_train
             )
         if best is None or gs.best_score_ > best[2]:
-            best = (bw, gs.best_params_["C"], float(gs.best_score_))
+            best = (float(bw), float(gs.best_params_["C"]), float(gs.best_score_))
+    assert best is not None
     return best
 
 
-def fit_svm(k_tr, k_te, y_train, c: float, seed: int):
+def fit_svm(k_tr: FloatArray, k_te: FloatArray, y_train: IntArray, c: float, seed: int) -> tuple[IntArray, FloatArray]:
     """SVC on a precomputed kernel. Labels from the decision function, probabilities from Platt scaling."""
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         svc = SVC(kernel="precomputed", C=c, probability=True, random_state=seed).fit(k_tr, y_train)
-        pred = svc.predict(k_te)
-        prob = svc.predict_proba(k_te)[:, 1]
+        pred = onp.asarray(svc.predict(k_te), dtype=onp.int_)
+        prob = onp.asarray(svc.predict_proba(k_te)[:, 1], dtype=onp.float64)
     return pred, prob
 
 
-def run_kernel_model(kind: str, x_train, y_train, x_test, cfg: dict, seed: int):
+def run_kernel_model(
+    kind: str, x_train: FloatArray, y_train: IntArray, x_test: FloatArray, cfg: dict[str, Any], seed: int
+) -> dict[str, Any]:
     t0 = time.perf_counter()
     if kind == "qk_svm":
-        grams = {bw: quantum_grams(x_train, x_test, bw, cfg["iqp_repeats"]) for bw in cfg["qk_bandwidths"]}
+        grams = {
+            float(bw): quantum_grams(x_train, x_test, float(bw), cfg["iqp_repeats"]) for bw in cfg["qk_bandwidths"]
+        }
     elif kind == "rbf_svm":
         d = x_train.shape[1]
-        grams = {g: rbf_grams(x_train, x_test, g / d) for g in cfg["rbf_gammas_times_d"]}
+        grams = {float(g): rbf_grams(x_train, x_test, float(g) / d) for g in cfg["rbf_gammas_times_d"]}
     else:
         raise ValueError(kind)
     bw, c, cv = tune_svm(grams, y_train, cfg["svm_cs"], seed)
@@ -78,41 +95,45 @@ def run_kernel_model(kind: str, x_train, y_train, x_test, cfg: dict, seed: int):
     }
 
 
-def run_logreg(x_train, y_train, x_test, cfg: dict, seed: int):
+def run_logreg(
+    x_train: FloatArray, y_train: IntArray, x_test: FloatArray, cfg: dict[str, Any], seed: int
+) -> dict[str, Any]:
     t0 = time.perf_counter()
     gs = GridSearchCV(
         LogisticRegression(max_iter=5000), {"C": cfg["logreg_cs"]}, cv=folds(seed), scoring="accuracy"
     ).fit(x_train, y_train)
     return {
-        "pred": gs.predict(x_test),
-        "prob": gs.predict_proba(x_test)[:, 1],
-        "C": gs.best_params_["C"],
+        "pred": onp.asarray(gs.predict(x_test), dtype=onp.int_),
+        "prob": onp.asarray(gs.predict_proba(x_test)[:, 1], dtype=onp.float64),
+        "C": float(gs.best_params_["C"]),
         "seconds": time.perf_counter() - t0,
     }
 
 
-def shot_gram_train(k: onp.ndarray, shots: int, rng: onp.random.Generator) -> onp.ndarray:
+def shot_gram_train(k: FloatArray, shots: int, rng: onp.random.Generator) -> FloatArray:
     """Every off-diagonal entry estimated from `shots` runs of the compute-uncompute circuit: the count of 0...0
     outcomes is Binomial(shots, k_ij). The diagonal is 1 by construction and is not measured."""
     n = k.shape[0]
     iu = onp.triu_indices(n, 1)
-    est = onp.eye(n)
+    est = onp.eye(n, dtype=onp.float64)
     est[iu] = rng.binomial(shots, onp.clip(k[iu], 0, 1)) / shots
     est[(iu[1], iu[0])] = est[iu]
     return est
 
 
-def shot_gram_test(k: onp.ndarray, shots: int, rng: onp.random.Generator) -> onp.ndarray:
-    return rng.binomial(shots, onp.clip(k, 0, 1)) / shots
+def shot_gram_test(k: FloatArray, shots: int, rng: onp.random.Generator) -> FloatArray:
+    return onp.asarray(rng.binomial(shots, onp.clip(k, 0, 1)) / shots, dtype=onp.float64)
 
 
-def noisy_grams(x_train, x_test, bandwidth: float, repeats: int, p: float):
+def noisy_grams(
+    x_train: FloatArray, x_test: FloatArray, bandwidth: float, repeats: int, p: float
+) -> tuple[FloatArray, FloatArray]:
     """Train and test Gram matrices from the compute-uncompute circuit with depolarizing noise after every gate.
     Every entry, the diagonal too, is the probability of reading 0...0 on the noisy circuit. Noise makes the circuit
     for (x, x') differ from the one for (x', x); as a QPU run would, each training pair is measured once (x_i
     first, i <= j) and mirrored."""
     full = circuits.noisy_kernel(x_train, x_train, bandwidth, repeats, p)
     upper = onp.triu(full)
-    k_tr = upper + onp.triu(full, 1).T
+    k_tr = onp.asarray(upper + onp.triu(full, 1).T, dtype=onp.float64)
     k_te = circuits.noisy_kernel(x_test, x_train, bandwidth, repeats, p)
     return k_tr, k_te

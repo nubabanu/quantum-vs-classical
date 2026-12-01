@@ -37,13 +37,13 @@ def pt(x: float) -> str:
     return f"{100 * x:.1f}"
 
 
-def test_intro_matches_the_setup():
+def test_intro_matches_the_setup() -> None:
     assert S["config"]["seeds"] == 10
     assert {d["qubits"] for d in SCALE.values()} == {2, 4, 6, 8, 10}
     has(README.split("## What I found")[0], "over 10 train/test splits", "2 to 10 qubits")
 
 
-def test_no_quantum_model_beat_the_best_classical_one():
+def test_no_quantum_model_beat_the_best_classical_one() -> None:
     verdicts = {n: d["best_quantum_minus_best_classical"]["verdict"] for n, d in MAIN.items()}
     assert "higher" not in verdicts.values()
     assert verdicts["breast_cancer_4"] == "lower"
@@ -52,14 +52,14 @@ def test_no_quantum_model_beat_the_best_classical_one():
     has(FOUND, f"{pt(-b['mean'])} points worse (95 % interval {pt(b['low'])} to {pt(b['high'])})")
 
 
-def test_quantum_kernel_tracks_the_rbf_svm():
+def test_quantum_kernel_tracks_the_rbf_svm() -> None:
     diffs = [d["pairs_accuracy"]["qk_svm-rbf_svm"] for d in MAIN.values()]
     assert all(p["verdict"] == "cannot tell" for p in diffs)
     worst = max(abs(p["mean"]) for p in diffs)
     has(FOUND, f"within {pt(worst)} points")
 
 
-def test_small_bandwidths_make_the_quantum_kernel_smooth():
+def test_small_bandwidths_make_the_quantum_kernel_smooth() -> None:
     s4 = SCALE["breast_cancer_4"]
     assert s4["qk_bandwidth_median"] <= 0.2
     assert all(d["kernel_offdiag_mean"]["chosen"] > 0.9 for d in SCALE.values())
@@ -70,13 +70,13 @@ def test_small_bandwidths_make_the_quantum_kernel_smooth():
     )
 
 
-def test_kernel_concentrates_at_bandwidth_1():
+def test_kernel_concentrates_at_bandwidth_1() -> None:
     means = [d["kernel_offdiag_mean"]["1.0"] for d in SCALE.values()]
     assert all(a > b for a, b in itertools.pairwise(means))
     has(FOUND, f"from {means[0]:.3f} at 2 qubits to {means[-1]:.3f} at 10")
 
 
-def test_vqc_against_rbf_svm():
+def test_vqc_against_rbf_svm() -> None:
     v = {n: d["pairs_accuracy"]["vqc-rbf_svm"] for n, d in MAIN.items()}
     assert v["moons"]["verdict"] == "cannot tell"
     for n in ("iris", "breast_cancer_4", "circuit_labels"):
@@ -88,7 +88,7 @@ def test_vqc_against_rbf_svm():
     )
 
 
-def test_vqc_beat_the_matched_mlp_once_on_moons():
+def test_vqc_beat_the_matched_mlp_once_on_moons() -> None:
     higher = [n for n, d in MAIN.items() if d["pairs_accuracy"]["vqc-mlp"]["verdict"] == "higher"]
     assert higher == ["moons"]
     p = MAIN["moons"]["pairs_accuracy"]["vqc-mlp"]
@@ -96,7 +96,7 @@ def test_vqc_beat_the_matched_mlp_once_on_moons():
     has(FOUND, f"With {MAIN['moons']['models']['mlp']['params']} parameters the MLP")
 
 
-def test_vqc_has_the_worst_log_loss_on_breast_cancer():
+def test_vqc_has_the_worst_log_loss_on_breast_cancer() -> None:
     ll = {m: r["log_loss"]["mean"] for m, r in BC["models"].items()}
     others = [v for m, v in ll.items() if m != "vqc"]
     assert ll["vqc"] > max(others)
@@ -106,7 +106,7 @@ def test_vqc_has_the_worst_log_loss_on_breast_cancer():
     )
 
 
-def test_circuit_labels_were_not_learned_by_the_vqc():
+def test_circuit_labels_were_not_learned_by_the_vqc() -> None:
     c = MAIN["circuit_labels"]["models"]
     assert c["vqc"]["accuracy"]["mean"] < c["rbf_svm"]["accuracy"]["mean"]
     assert c["vqc"]["train_loss_final_mean"] > c["mlp"]["train_loss_final_mean"]
@@ -117,7 +117,7 @@ def test_circuit_labels_were_not_learned_by_the_vqc():
     )
 
 
-def test_the_gap_grows_with_qubits():
+def test_the_gap_grows_with_qubits() -> None:
     rows = list(SCALE.values())
     gaps = [r["pairs"]["vqc-mlp"] for r in rows]
     assert all(g["verdict"] == "lower" for g in gaps)
@@ -139,7 +139,7 @@ def test_the_gap_grows_with_qubits():
     )
 
 
-def test_the_one_quantum_win_in_the_scaling_study():
+def test_the_one_quantum_win_in_the_scaling_study() -> None:
     higher = [(n, k) for n, d in SCALE.items() for k, p in d["pairs"].items() if p["verdict"] == "higher"]
     assert higher == [("breast_cancer_10", "qk_svm-rbf_svm")]
     p = SCALE["breast_cancer_10"]["pairs"]["qk_svm-rbf_svm"]
@@ -158,7 +158,7 @@ def test_the_one_quantum_win_in_the_scaling_study():
     has(FOUND, f"with {S['distinct_accuracy_comparisons']} paired comparisons")
 
 
-def test_shots_hurt_the_kernel_far_more_than_the_vqc():
+def test_shots_hurt_the_kernel_far_more_than_the_vqc() -> None:
     v100 = BC["shots"]["vqc"]["100"]
     assert v100["accuracy_minus_exact"]["low"] < 0 < v100["accuracy_minus_exact"]["high"]
     has(FOUND, f"({pt(v100['accuracy_mean'])} % against {pt(BC['models']['vqc']['accuracy']['mean'])} % exact")
@@ -173,7 +173,7 @@ def test_shots_hurt_the_kernel_far_more_than_the_vqc():
     )
 
 
-def test_training_on_shots_and_its_cost():
+def test_training_on_shots_and_its_cost() -> None:
     t = BC["shot_training"]["1000"]
     d = t["accuracy_minus_exact"]
     assert d["low"] < 0 < d["high"]
@@ -183,7 +183,7 @@ def test_training_on_shots_and_its_cost():
     has(FOUND, f"{circuits:,} circuits and {t['shots_total']:,} shots")
 
 
-def test_noise_keeps_labels_and_breaks_probabilities():
+def test_noise_keeps_labels_and_breaks_probabilities() -> None:
     n = BC["noise"]["vqc"]
     exact = n["0"]
     worst = n["0.03"]
@@ -200,7 +200,7 @@ def test_noise_keeps_labels_and_breaks_probabilities():
     )
 
 
-def test_run_time_statement():
+def test_run_time_statement() -> None:
     env = S["environment"]
     has(RUN_IT, f"took {S['run_minutes']} minutes with {env['workers']} worker processes")
     has(RUN_IT, f"{env['cpu_count']}-thread")
@@ -210,7 +210,7 @@ def test_run_time_statement():
     assert vqc_big > total / 2  # "most of it for the VQC at 8 and 10 qubits"
 
 
-def test_limits_statements():
+def test_limits_statements() -> None:
     assert max(d["qubits"] for d in SCALE.values()) == 10
     has(LIMITS, "at most 10 features after PCA")
     iris = MAIN["iris"]
@@ -222,7 +222,7 @@ def test_limits_statements():
 
 
 @pytest.mark.parametrize("name", list(MAIN))
-def test_records_and_summary_agree_on_accuracy(name):
+def test_records_and_summary_agree_on_accuracy(name: str) -> None:
     recs = [r for r in RUNS["records"] if r["dataset"] == name]
     for m, row in MAIN[name]["models"].items():
         assert row["accuracy"]["mean"] == pytest.approx(np.mean([r["models"][m]["accuracy"] for r in recs]), abs=1e-4)

@@ -1,8 +1,10 @@
 """The circuits do what the README says they do."""
 
 import itertools
+from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 import pennylane as qml
 import pytest
 from pennylane import numpy as pnp
@@ -11,19 +13,20 @@ from qvc import circuits
 from tests import reference as ref
 
 
-def _vqc_state(x, w):
+def _vqc_state(x: npt.NDArray[np.float64], w: npt.NDArray[np.float64]) -> npt.NDArray[np.complex128]:
     n, layers = w.shape[1], w.shape[0]
+    dev_fn: Any = qml.device
+    qnode_fn: Any = qml.qnode
 
-    @qml.qnode(qml.device("default.qubit", wires=n))
-    def c():
+    def c() -> Any:
         circuits.vqc_ops(x, w, n, layers)
         return qml.state()
 
-    return np.asarray(c())
+    return np.asarray(qnode_fn(dev_fn("default.qubit", wires=n))(c)(), dtype=np.complex128)
 
 
 @pytest.mark.parametrize("n", [1, 2, 3, 4])
-def test_vqc_state_matches_independent_numpy_simulator(n):
+def test_vqc_state_matches_independent_numpy_simulator(n: int) -> None:
     rng = np.random.default_rng(n)
     for _ in range(3):
         x = rng.uniform(0, 1, n)
@@ -32,16 +35,18 @@ def test_vqc_state_matches_independent_numpy_simulator(n):
 
 
 @pytest.mark.parametrize("n", [2, 4])
-def test_class_probability_is_the_born_probability_of_reading_1_on_qubit_0(n):
+def test_class_probability_is_the_born_probability_of_reading_1_on_qubit_0(n: int) -> None:
     rng = np.random.default_rng(0)
     x = rng.uniform(0, 1, (5, n))
     w = rng.uniform(0, 2 * np.pi, (3, n, 2))
+    dev_fn: Any = qml.device
+    qnode_fn: Any = qml.qnode
 
-    @qml.qnode(qml.device("default.qubit", wires=n))
-    def probs(xi):
+    def _probs(xi: Any) -> Any:
         circuits.vqc_ops(xi, w, n, 3)
         return qml.probs(wires=0)
 
+    probs = qnode_fn(dev_fn("default.qubit", wires=n))(_probs)
     p = np.asarray(circuits.vqc_prob(x, w.reshape(-1), n, 3))
     expected = np.array([np.asarray(probs(xi))[1] for xi in x])
     np.testing.assert_allclose(p, expected, atol=1e-12)
@@ -49,7 +54,7 @@ def test_class_probability_is_the_born_probability_of_reading_1_on_qubit_0(n):
     np.testing.assert_allclose(p, [(1 - ref.expval_z0(s)) / 2 for s in psi], atol=1e-12)
 
 
-def test_batched_call_equals_one_call_per_row():
+def test_batched_call_equals_one_call_per_row() -> None:
     rng = np.random.default_rng(1)
     x = rng.uniform(0, 1, (6, 3))
     w = rng.uniform(0, 2 * np.pi, 18)
@@ -59,22 +64,24 @@ def test_batched_call_equals_one_call_per_row():
 
 
 @pytest.mark.parametrize("n", [2, 3, 4])
-def test_iqp_feature_map_matches_numpy_and_the_pennylane_template(n):
+def test_iqp_feature_map_matches_numpy_and_the_pennylane_template(n: int) -> None:
     rng = np.random.default_rng(n)
+    dev_fn: Any = qml.device
+    qnode_fn: Any = qml.qnode
     for bw in (0.1, 1.0):
         x = rng.uniform(0, 1, n)
         ours = circuits.iqp_states(x, bw, 2)[0]
         np.testing.assert_allclose(ours, ref.iqp_state(x, bw, 2), atol=1e-12)
 
-        @qml.qnode(qml.device("default.qubit", wires=n))
-        def template(x=x, bw=bw):
-            qml.IQPEmbedding(bw * np.pi * x, wires=range(n), n_repeats=2)
+        def _template(x_in: Any = x, bw_in: float = bw) -> Any:
+            qml.IQPEmbedding(bw_in * np.pi * x_in, wires=range(n), n_repeats=2)
             return qml.state()
 
+        template = qnode_fn(dev_fn("default.qubit", wires=n))(_template)
         assert abs(np.vdot(np.asarray(template()), ours)) == pytest.approx(1.0, abs=1e-12)
 
 
-def test_inverse_ops_undo_the_feature_map():
+def test_inverse_ops_undo_the_feature_map() -> None:
     rng = np.random.default_rng(2)
     x = rng.uniform(0, 1, (4, 3))
     p00 = circuits.kernel_entries(x, x, 0.7, 2)
@@ -82,7 +89,7 @@ def test_inverse_ops_undo_the_feature_map():
 
 
 @pytest.mark.parametrize("n", [2, 4])
-def test_kernel_from_statevectors_equals_the_compute_uncompute_circuit(n):
+def test_kernel_from_statevectors_equals_the_compute_uncompute_circuit(n: int) -> None:
     rng = np.random.default_rng(3)
     xa, xb = rng.uniform(0, 1, (8, n)), rng.uniform(0, 1, (8, n))
     for bw in (0.2, 1.0):
@@ -90,7 +97,7 @@ def test_kernel_from_statevectors_equals_the_compute_uncompute_circuit(n):
         np.testing.assert_allclose(np.diag(k), circuits.kernel_entries(xa, xb, bw, 2), atol=1e-12)
 
 
-def test_kernel_matrix_is_a_valid_kernel():
+def test_kernel_matrix_is_a_valid_kernel() -> None:
     rng = np.random.default_rng(4)
     x = rng.uniform(0, 1, (30, 4))
     s = circuits.iqp_states(x, 0.5, 2)
@@ -101,7 +108,7 @@ def test_kernel_matrix_is_a_valid_kernel():
     assert np.linalg.eigvalsh(k).min() > -1e-10
 
 
-def test_parameter_shift_rule_gives_the_backprop_gradient():
+def test_parameter_shift_rule_gives_the_backprop_gradient() -> None:
     """d<Z>/dtheta = (<Z>(theta + pi/2) - <Z>(theta - pi/2)) / 2 for every RY and RZ weight: the rule a QPU
     would use to get gradients, against the simulator's automatic differentiation."""
     n, layers = 3, 2
@@ -109,19 +116,21 @@ def test_parameter_shift_rule_gives_the_backprop_gradient():
     x = rng.uniform(0, 1, n)
     w = rng.uniform(0, 2 * np.pi, 2 * n * layers)
 
-    def z(wf):
+    def z(wf: Any) -> Any:
         return circuits.vqc_qnode(n, layers, 0.0)(x, wf.reshape(layers, n, 2))
 
-    auto = np.asarray(qml.grad(z)(pnp.array(w, requires_grad=True)))
+    qml_grad: Any = qml.grad
+    pnp_arr: Any = pnp.array
+    auto = np.asarray(qml_grad(z)(pnp_arr(w, requires_grad=True)))
     shift = np.zeros_like(w)
     for k in range(len(w)):
         e = np.zeros_like(w)
         e[k] = np.pi / 2
-        shift[k] = (float(z(pnp.array(w + e))) - float(z(pnp.array(w - e)))) / 2
+        shift[k] = (float(z(pnp_arr(w + e))) - float(z(pnp_arr(w - e)))) / 2
     np.testing.assert_allclose(shift, auto, atol=1e-10)
 
 
-def test_depolarizing_noise_with_tiny_p_equals_the_noiseless_circuit():
+def test_depolarizing_noise_with_tiny_p_equals_the_noiseless_circuit() -> None:
     rng = np.random.default_rng(6)
     x = rng.uniform(0, 1, (5, 3))
     w = rng.uniform(0, 2 * np.pi, 18)
@@ -133,7 +142,7 @@ def test_depolarizing_noise_with_tiny_p_equals_the_noiseless_circuit():
     )
 
 
-def test_noise_pulls_the_class_probability_towards_one_half():
+def test_noise_pulls_the_class_probability_towards_one_half() -> None:
     rng = np.random.default_rng(7)
     x = rng.uniform(0, 1, (40, 4))
     w = rng.uniform(0, 2 * np.pi, 24)
@@ -144,7 +153,7 @@ def test_noise_pulls_the_class_probability_towards_one_half():
 
 
 @pytest.mark.parametrize("p", [0.001, 0.01, 0.05])
-def test_heisenberg_form_of_the_noisy_kernel_equals_the_noisy_circuit(p):
+def test_heisenberg_form_of_the_noisy_kernel_equals_the_noisy_circuit(p: float) -> None:
     """noisy_kernel builds every entry from two density matrices; kernel_entries runs the noisy compute-uncompute
     circuit itself, one pair at a time."""
     rng = np.random.default_rng(9)
@@ -155,7 +164,7 @@ def test_heisenberg_form_of_the_noisy_kernel_equals_the_noisy_circuit(p):
         np.testing.assert_allclose(fast[i], direct, atol=1e-12)
 
 
-def test_noise_lowers_the_kernel_diagonal_towards_one_over_2_to_the_n():
+def test_noise_lowers_the_kernel_diagonal_towards_one_over_2_to_the_n() -> None:
     rng = np.random.default_rng(8)
     x = rng.uniform(0, 1, (3, 3))
     d = [circuits.kernel_entries(x, x, 0.5, 2, p) for p in (0.001, 0.01, 0.1)]
@@ -163,7 +172,7 @@ def test_noise_lowers_the_kernel_diagonal_towards_one_over_2_to_the_n():
     np.testing.assert_allclose(circuits.kernel_entries(x, x, 0.5, 2, 0.75), 1 / 2**3, atol=1e-12)
 
 
-def test_teacher_labels_follow_the_sign_of_the_teacher_circuit():
+def test_teacher_labels_follow_the_sign_of_the_teacher_circuit() -> None:
     from qvc import data
 
     cfg = {"data_seed": 0, "circuit_samples": 50, "circuit_qubits": 3, "circuit_margin": 0.1, "layers": 2}

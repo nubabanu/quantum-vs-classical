@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -20,21 +22,21 @@ QUANTUM = {"vqc", "qk_svm"}
 PAIRS = [("vqc", "mlp"), ("qk_svm", "rbf_svm"), ("vqc", "rbf_svm"), ("qk_svm", "logreg")]
 
 
-def r4(x):
+def r4(x: Any) -> float | None:
     return None if x is None else round(float(x), 4)
 
 
-def _by(records, name):
+def _by(records: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
     return [r for r in records if r["dataset"] == name]
 
 
-def model_table(recs) -> dict:
-    out = {}
+def model_table(recs: list[dict[str, Any]]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for m in MODELS:
         acc = [r["models"][m]["accuracy"] for r in recs]
         ll = [r["models"][m]["log_loss"] for r in recs]
         sec = [r["models"][m]["seconds"] for r in recs]
-        row = {
+        row: dict[str, Any] = {
             "accuracy": {k: v if k == "n" else r4(v) for k, v in stats.mean_interval(acc).items()},
             "log_loss": {k: v if k == "n" else r4(v) for k, v in stats.mean_interval(ll).items()},
             "seconds_mean": r4(np.mean(sec)),
@@ -54,8 +56,8 @@ def model_table(recs) -> dict:
     return out
 
 
-def pair_table(recs, metric: str) -> dict:
-    out = {}
+def pair_table(recs: list[dict[str, Any]], metric: str) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for a, b in PAIRS:
         p = stats.paired([r["models"][a][metric] for r in recs], [r["models"][b][metric] for r in recs])
         p = {k: r4(v) if isinstance(v, float) else v for k, v in p.items()}
@@ -64,7 +66,7 @@ def pair_table(recs, metric: str) -> dict:
     return out
 
 
-def best_classical(recs) -> dict:
+def best_classical(recs: list[dict[str, Any]]) -> dict[str, Any]:
     """For every seed, the best of the three classical models against the better of the two quantum ones. The
     choice per seed uses the test score, so this favours neither side: both get their best on that split."""
     q = [max(r["models"][m]["accuracy"] for m in QUANTUM) for r in recs]
@@ -75,16 +77,16 @@ def best_classical(recs) -> dict:
     return p
 
 
-def shots_table(recs, cfg) -> dict:
-    out = {}
+def shots_table(recs: list[dict[str, Any]], cfg: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for m in ("vqc", "qk_svm"):
         exact = [r["models"][m]["accuracy"] for r in recs]
-        rows = {}
+        rows: dict[str, Any] = {}
         for s in cfg["shots"]:
             acc = [r["shots"][m][str(s)]["accuracy"] for r in recs]
             ll = [r["shots"][m][str(s)]["log_loss"] for r in recs]
             p = stats.paired(acc, exact)
-            row = {
+            row: dict[str, Any] = {
                 "accuracy_mean": r4(np.mean(acc)),
                 "log_loss_mean": r4(np.mean(ll)),
                 "accuracy_minus_exact": {k: r4(p[k]) for k in ("mean", "low", "high")},
@@ -96,18 +98,18 @@ def shots_table(recs, cfg) -> dict:
     return out
 
 
-def noise_table(recs, cfg) -> dict:
-    out = {}
+def noise_table(recs: list[dict[str, Any]], cfg: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for m in ("vqc", "qk_svm"):
         exact_acc = [r["models"][m]["accuracy"] for r in recs]
         exact_ll = [r["models"][m]["log_loss"] for r in recs]
-        rows = {"0": {"accuracy_mean": r4(np.mean(exact_acc)), "log_loss_mean": r4(np.mean(exact_ll))}}
+        rows: dict[str, Any] = {"0": {"accuracy_mean": r4(np.mean(exact_acc)), "log_loss_mean": r4(np.mean(exact_ll))}}
         for p_noise in cfg["noise_p"]:
             key = str(p_noise)
             acc = [r["noise"][m][key]["accuracy"] for r in recs]
             ll = [r["noise"][m][key]["log_loss"] for r in recs]
             pa, pl = stats.paired(acc, exact_acc), stats.paired(ll, exact_ll)
-            row = {
+            row: dict[str, Any] = {
                 "accuracy_mean": r4(np.mean(acc)),
                 "log_loss_mean": r4(np.mean(ll)),
                 "accuracy_minus_noiseless": {k: r4(pa[k]) for k in ("mean", "low", "high")},
@@ -123,9 +125,9 @@ def noise_table(recs, cfg) -> dict:
     return out
 
 
-def shot_training_table(recs, cfg) -> dict:
+def shot_training_table(recs: list[dict[str, Any]], cfg: dict[str, Any]) -> dict[str, Any]:
     exact = [r["models"]["vqc"]["accuracy"] for r in recs]
-    out = {}
+    out: dict[str, Any] = {}
     for s in cfg["shot_training"]:
         acc = [r["shot_training"][str(s)]["accuracy"] for r in recs]
         p = stats.paired(acc, exact)
@@ -139,20 +141,20 @@ def shot_training_table(recs, cfg) -> dict:
     return out
 
 
-def scaling_table(records, cfg) -> dict:
-    out = {}
+def scaling_table(records: list[dict[str, Any]], cfg: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
     for name in cfg["scaling_datasets"]:
         recs = _by(records, name)
         n = recs[0]["qubits"]
-        row = {"qubits": n, "amplitudes": 2**n, "models": model_table(recs), "pairs": pair_table(recs, "accuracy")}
-        row["kernel_offdiag_std"] = {
-            bw: r4(np.mean([r["kernel"][bw]["std"] for r in recs]))
-            for bw in [str(b) for b in cfg["qk_bandwidths"]] + ["chosen"]
+        row: dict[str, Any] = {
+            "qubits": n,
+            "amplitudes": 2**n,
+            "models": model_table(recs),
+            "pairs": pair_table(recs, "accuracy"),
         }
-        row["kernel_offdiag_mean"] = {
-            bw: r4(np.mean([r["kernel"][bw]["mean"] for r in recs]))
-            for bw in [str(b) for b in cfg["qk_bandwidths"]] + ["chosen"]
-        }
+        bws = [*(str(b) for b in cfg["qk_bandwidths"]), "chosen"]
+        row["kernel_offdiag_std"] = {bw: r4(np.mean([r["kernel"][bw]["std"] for r in recs])) for bw in bws}
+        row["kernel_offdiag_mean"] = {bw: r4(np.mean([r["kernel"][bw]["mean"] for r in recs])) for bw in bws}
         row["qk_bandwidth_median"] = r4(np.median([r["models"]["qk_svm"]["bandwidth"] for r in recs]))
         row["vqc_seconds_refit_mean"] = r4(np.mean([r["models"]["vqc"]["seconds_refit"] for r in recs]))
         row["mlp_seconds_refit_mean"] = r4(np.mean([r["models"]["mlp"]["seconds_refit"] for r in recs]))
@@ -160,7 +162,7 @@ def scaling_table(records, cfg) -> dict:
     return out
 
 
-def qpu_cost(records, cfg, name: str) -> dict:
+def qpu_cost(records: list[dict[str, Any]], cfg: dict[str, Any], name: str) -> dict[str, Any]:
     """Circuit runs a QPU would need for the work the simulator did on one split of `name`."""
     r = _by(records, name)[0]
     n_tr, n_te, params = r["n_train"], r["n_test"], r["models"]["vqc"]["params"]
@@ -178,9 +180,9 @@ def qpu_cost(records, cfg, name: str) -> dict:
     }
 
 
-def summarise(runs: dict, env: dict) -> dict:
+def summarise(runs: dict[str, Any], env: dict[str, Any]) -> dict[str, Any]:
     cfg, records = runs["config"], runs["records"]
-    main = {}
+    main: dict[str, Any] = {}
     for name in cfg["main_datasets"]:
         recs = _by(records, name)
         main[name] = {
@@ -207,7 +209,7 @@ def summarise(runs: dict, env: dict) -> dict:
     }
     from qvc import data
 
-    sizes = {}
+    sizes: dict[str, Any] = {}
     for name in cfg["main_datasets"]:
         x, y = data.raw_dataset(name, cfg)
         sizes[name] = {"samples": len(y), "features": x.shape[1], "share_class_1": r4(y.mean())}
@@ -229,7 +231,7 @@ def summarise(runs: dict, env: dict) -> dict:
     }
 
 
-def main(argv=None) -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--results", default=str(ROOT / "results"))
     args = ap.parse_args(argv)

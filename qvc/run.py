@@ -17,50 +17,54 @@ import os
 import platform
 import sys
 import time
+from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+import numpy.typing as npt
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _metrics(y, prob, pred=None) -> dict:
+def _metrics(y: npt.ArrayLike, prob: npt.ArrayLike, pred: npt.ArrayLike | None = None) -> dict[str, float]:
     from qvc import models
 
-    prob = np.asarray(prob, dtype=float)
-    acc = models.accuracy(prob, y) if pred is None else float(np.mean(np.asarray(pred) == y))
-    return {"accuracy": acc, "log_loss": models.log_loss(prob, y), "brier": models.brier(prob, y)}
+    prob_arr = np.asarray(prob, dtype=float)
+    acc = models.accuracy(prob_arr, y) if pred is None else float(np.mean(np.asarray(pred) == np.asarray(y)))
+    return {"accuracy": acc, "log_loss": models.log_loss(prob_arr, y), "brier": models.brier(prob_arr, y)}
 
 
-def _offdiag(k: np.ndarray) -> dict:
+def _offdiag(k: npt.NDArray[np.float64]) -> dict[str, float]:
     off = k[~np.eye(len(k), dtype=bool)]
     return {"mean": float(off.mean()), "std": float(off.std()), "max": float(off.max())}
 
 
-def run_job(name: str, seed: int, cfg: dict, extras: bool) -> dict:
+def run_job(name: str, seed: int, cfg: dict[str, Any], extras: bool) -> dict[str, Any]:
     from qvc import data, kernels, models
 
     sp = data.split(name, cfg, seed)
     y_te = sp.y_test
     n = sp.x_train.shape[1]
-    rec = {
+    models_out: dict[str, dict[str, Any]] = {}
+    rec: dict[str, Any] = {
         "dataset": name,
         "seed": seed,
         "qubits": n,
         "n_train": len(sp.y_train),
         "n_test": len(y_te),
-        "models": {},
+        "models": models_out,
     }
 
     vqc = models.VQC(n, cfg["layers"])
     mlp = models.MLP(n, models.mlp_hidden(n, vqc.n_params))
-    fitted = {}
+    fitted: dict[str, tuple[Any, dict[str, Any], npt.NDArray[np.float64]]] = {}
     for m in (vqc, mlp):
         fit = models.fit_gradient_model(m, sp.x_train, sp.y_train, cfg, seed)
-        p = np.asarray(m.prob(sp.x_test, fit["weights"]))
+        p = np.asarray(m.prob(sp.x_test, fit["weights"]), dtype=np.float64)
         fitted[m.name] = (m, fit, p)
-        rec["models"][m.name] = {
+        models_out[m.name] = {
             **_metrics(y_te, p),
             "params": m.n_params,
             "lr": fit["lr"],
@@ -68,14 +72,14 @@ def run_job(name: str, seed: int, cfg: dict, extras: bool) -> dict:
             "seconds_refit": fit["seconds_refit"],
             "train_loss_curve": fit["train_loss_curve"],
         }
-        if m.name == "mlp":
-            rec["models"]["mlp"]["hidden"] = m.hidden
+        if isinstance(m, models.MLP):
+            models_out["mlp"]["hidden"] = m.hidden
 
-    kern = {}
+    kern: dict[str, dict[str, Any]] = {}
     for kind in ("qk_svm", "rbf_svm"):
         r = kernels.run_kernel_model(kind, sp.x_train, sp.y_train, sp.x_test, cfg, seed)
         kern[kind] = r
-        rec["models"][kind] = {
+        models_out[kind] = {
             **_metrics(y_te, r["prob"], r["pred"]),
             "bandwidth": r["bandwidth"],
             "C": r["C"],
@@ -83,7 +87,7 @@ def run_job(name: str, seed: int, cfg: dict, extras: bool) -> dict:
             "seconds": r["seconds"],
         }
     r = kernels.run_logreg(sp.x_train, sp.y_train, sp.x_test, cfg, seed)
-    rec["models"]["logreg"] = {**_metrics(y_te, r["prob"], r["pred"]), "C": r["C"], "seconds": r["seconds"]}
+    models_out["logreg"] = {**_metrics(y_te, r["prob"], r["pred"]), "C": r["C"], "seconds": r["seconds"]}
 
     # how concentrated the quantum kernel is: off-diagonal training entries at bandwidth 1 and at the chosen one
     qk = kern["qk_svm"]
@@ -97,25 +101,36 @@ def run_job(name: str, seed: int, cfg: dict, extras: bool) -> dict:
     return rec
 
 
-def shot_training_study(vqc_fit, sp, cfg: dict, seed: int) -> dict:
+def shot_training_study(
+    vqc_fit: tuple[Any, dict[str, Any], npt.NDArray[np.float64]],
+    sp: Any,
+    cfg: dict[str, Any],
+    seed: int,
+) -> dict[str, Any]:
     """The VQC trained again from the same start with the same learning rate and steps, but with gradients from
     the parameter-shift rule on `shots` reads per circuit. Test scores use exact probabilities, so the difference to
     the exact training is the cost of training on shots alone."""
     from qvc import models
 
     m, fit, _ = vqc_fit
-    out = {}
+    out: dict[str, Any] = {}
     for shots in cfg["shot_training"]:
         t0 = time.perf_counter()
         w, runs = models.train_vqc_with_shots(
             m, sp.x_train, sp.y_train, fit["w0"], fit["lr"], cfg["steps"], shots, seed
         )
-        prob = np.asarray(m.prob(sp.x_test, w))
+        prob = np.asarray(m.prob(sp.x_test, w), dtype=np.float64)
         out[str(shots)] = {**_metrics(sp.y_test, prob), "shots_total": runs, "seconds": time.perf_counter() - t0}
     return out
 
 
-def shots_study(vqc_fit, qk, sp, cfg: dict, seed: int) -> dict:
+def shots_study(
+    vqc_fit: tuple[Any, dict[str, Any], npt.NDArray[np.float64]],
+    qk: dict[str, Any],
+    sp: Any,
+    cfg: dict[str, Any],
+    seed: int,
+) -> dict[str, Any]:
     """Test predictions from a finite number of shots per circuit. The VQC keeps its trained weights; its p(y=1) on
     each test point is the fraction of 1s in `shots` reads. The kernel SVM keeps its bandwidth and C, and is refit on
     a training Gram matrix whose entries are each estimated from `shots` reads, then predicts from a test Gram
@@ -124,7 +139,7 @@ def shots_study(vqc_fit, qk, sp, cfg: dict, seed: int) -> dict:
 
     p_exact = vqc_fit[2]
     k_tr, k_te = qk["grams"][qk["bandwidth"]]
-    out = {"vqc": {}, "qk_svm": {}}
+    out: dict[str, dict[str, Any]] = {"vqc": {}, "qk_svm": {}}
     for shots in cfg["shots"]:
         rng = np.random.default_rng([seed, shots, 1])
         p_hat = rng.binomial(shots, np.clip(p_exact, 0, 1)) / shots
@@ -140,15 +155,21 @@ def shots_study(vqc_fit, qk, sp, cfg: dict, seed: int) -> dict:
     return out
 
 
-def noise_study(vqc_fit, qk, sp, cfg: dict, seed: int) -> dict:
+def noise_study(
+    vqc_fit: tuple[Any, dict[str, Any], npt.NDArray[np.float64]],
+    qk: dict[str, Any],
+    sp: Any,
+    cfg: dict[str, Any],
+    seed: int,
+) -> dict[str, Any]:
     """The same trained models on circuits with a depolarizing channel after every gate (exact probabilities, no
     shots, no retraining of the VQC; the SVM is refit on the noisy training Gram matrix with the same C)."""
     from qvc import kernels
 
     m, fit, _ = vqc_fit
-    out = {"vqc": {}, "qk_svm": {}}
+    out: dict[str, dict[str, Any]] = {"vqc": {}, "qk_svm": {}}
     for p in cfg["noise_p"]:
-        prob = np.asarray(m.prob(sp.x_test, fit["weights"], p_noise=p))
+        prob = np.asarray(m.prob(sp.x_test, fit["weights"], p_noise=p), dtype=np.float64)
         out["vqc"][str(p)] = {**_metrics(sp.y_test, prob), "mean_abs_margin": float(np.mean(np.abs(prob - 0.5)))}
         ktr, kte = kernels.noisy_grams(sp.x_train, sp.x_test, qk["bandwidth"], cfg["iqp_repeats"], p)
         pred, prob = kernels.fit_svm(ktr, kte, sp.y_train, qk["C"], seed)
@@ -160,12 +181,13 @@ def noise_study(vqc_fit, qk, sp, cfg: dict, seed: int) -> dict:
     return out
 
 
-def _job(args):
+def _job(args: tuple[str, int, dict[str, Any], bool, str]) -> dict[str, Any]:
     name, seed, cfg, extras, cache = args
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     path = Path(cache) / f"{name}__{seed}.json"
     if path.exists():
-        return json.loads(path.read_text(encoding="utf-8"))
+        cached: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+        return cached
     t0 = time.perf_counter()
     rec = run_job(name, seed, cfg, extras)
     rec["job_seconds"] = time.perf_counter() - t0
@@ -173,7 +195,7 @@ def _job(args):
     return rec
 
 
-def environment() -> dict:
+def environment() -> dict[str, Any]:
     import pennylane
     import scipy
     import sklearn
@@ -190,7 +212,7 @@ def environment() -> dict:
     }
 
 
-def main(argv=None) -> None:
+def main(argv: Sequence[str] | None = None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default=str(ROOT / "configs" / "full.json"))
     ap.add_argument("--results", default=str(ROOT / "results"))

@@ -14,7 +14,19 @@ line-length = 120
 target-version = "py312"
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C90", "PL", "RUF"]
+ignore = [
+    "PLC0415",
+    "PLR0912",
+    "PLR0913",
+    "PLR0914",
+    "PLR0915",
+    "PLR0917",
+    "PLR2004",
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 16
 
 [tool.typos.default.extend-words]
 ba = "ba"  # Jimmy Ba, of Kingma and Ba (Adam)
@@ -28,3 +40,41 @@ source = ["qvc"]
 # so that a small difference between Linux and Windows runs cannot fail it.
 # Raise it when tests are added; never lower it.
 fail_under = 65
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = ["scripts"]
+files = ["qvc", "scripts", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["pennylane.*", "qiskit.*", "scipy.*", "sklearn.*"]
+ignore_missing_imports = true
+
+[tool.vulture]
+paths = ["qvc", "scripts", "tests"]
+min_confidence = 80
+
+[tool.importlinter]
+root_packages = ["qvc"]
+
+[[tool.importlinter.contracts]]
+name = "Layered quantum-vs-classical benchmark, models, and circuit simulator architecture"
+type = "layers"
+containers = ["qvc"]
+layers = [
+    "run",
+    "summary",
+    "models | kernels | data | stats",
+    "circuits",
+]
+
+[[tool.importlinter.contracts]]
+name = "Gradient models, kernel SVMs, dataset splits, and paired statistics stay mutually independent"
+type = "independence"
+modules = [
+    "qvc.models",
+    "qvc.kernels",
+    "qvc.data",
+    "qvc.stats",
+]

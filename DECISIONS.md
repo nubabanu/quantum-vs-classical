@@ -2,6 +2,24 @@
 
 Each entry: what was chosen, why, and what was rejected.
 
+## Quantum-vs-classical experimental design
+
+### Matched optimization, hyperparameter grids, and leakage-free preprocessing
+
+Quantum machine learning benchmarks frequently compare tuned variational circuits against untuned or mismatched classical baselines. Here every pair shares the exact training protocol: `VQC` (`2 n L` parameters, Born readout `p(y=1) = (1 - <Z_0>) / 2` with no classical post-scaling) and `MLP` (hidden width chosen by `mlp_hidden` to match `VQC` parameter count as closely as possible) share the exact same `adam` implementation, step count, learning-rate grid, and validation split (`qvc/models.py`). Likewise, `qk_svm` (IQP fidelity kernel) and `rbf_svm` share the same `SVC(kernel="precomputed")`, `C` grid, bandwidth grid cardinality, and `3`-fold stratified CV splits (`qvc/kernels.py`). `StandardScaler`, `PCA`, and `[0, 1]` min-max scaling are fitted strictly on `x_train` per split (`qvc/data.py`). Rejected: adding a trainable classical linear head on top of `<Z_0>`, fitting PCA on the whole dataset before splitting, or giving quantum and classical models different hyperparameter search budgets.
+
+### Heisenberg-picture density-matrix factorization for noisy quantum kernels
+
+Evaluating an `N x N` Gram matrix with gate-level depolarizing noise via the physical compute-uncompute circuit `U(x')^dagger U(x)` requires `O(N^2)` mixed-state simulations. Because the single-qubit depolarizing channel is self-adjoint (`E^dagger = E`), propagating `|0...0><0...0|` backward through the noisy uncompute half in the Heisenberg picture is equivalent to running the forward feature map of `x'` with each noise channel placed *before* rather than after its gate (`noise_first=True` in `iqp_ops`). `noisy_kernel` (`qvc/circuits.py`) therefore computes `2 N` density matrices (`rho(x_i)` and `sigma(x_j)`) and forms `K[i, j] = tr(rho(x_i) sigma(x_j))` by one matrix product, verified to `1e-12` against direct pair-by-pair circuit execution in `tests/test_circuits.py`. Rejected: simulating `O(N^2)` `default.mixed` circuits per seed and noise level, or applying noise only once at the end of the circuit instead of after every gate.
+
+### Exact parameter-shift shot gradients and QPU circuit-read accounting
+
+On hardware, VQC gradients cannot use statevector backpropagation. Since every trainable angle sits in a Pauli rotation (`RZ` or `RY`), `shot_gradient` (`qvc/models.py`) evaluates the exact parameter-shift rule across `2 P + 1` circuits per training example, sampling each expectation from `Binomial(shots, p)` and recording the exact QPU budget `steps * (2 P + 1) * N_train * shots` (`qvc/summary.py`). Inference shot noise is evaluated separately (`shots_study` in `qvc/run.py`) by sampling test readout probabilities and Gram entries without confounding optimization noise with readout noise. Rejected: finite-difference gradients, Gaussian approximations to binomial shot counts near `p = 0` or `1`, or reporting simulator wall time without QPU circuit-execution counts.
+
+### Paired split-level t-intervals and exact sign tests
+
+All five models are evaluated on the exact same `10` stratified train/test splits per dataset, so `qvc/stats.py` analyzes paired per-seed differences `a_s - b_s`, reporting the `95%` Student-`t` interval alongside win/tie/loss counts and an exact two-sided binomial sign test on non-tied splits. `verdict` returns `"cannot tell"` whenever the `95%` interval straddles `0`. Furthermore, every circuit is cross-checked against both a standalone Kronecker-product NumPy statevector simulator (`tests/reference.py`) and Qiskit (`tests/test_qiskit.py`). Rejected: unpaired error bars across splits, which obscure split-to-split variance, or trusting a single quantum framework's gate conventions unchecked.
+
 ## Checks and CI
 
 ### pre-commit runs the checks
@@ -16,9 +34,9 @@ One file, `.pre-commit-config.yaml`, lists every check with a pinned version. Th
 
 One fast tool for lint, import order and formatting. It used to run as a step of the test job; now it runs once, in the pre-commit job, at the same version (0.17.6) as in `requirements-dev.txt`. Rejected: flake8, isort and black, three tools for what ruff does alone.
 
-### No type checker yet
+### Strict static typing, dead-code detection, and module boundaries
 
-On 29 Nov 2026 `mypy --strict` reported 265 errors in 17 of 20 files. 236 of them are missing type annotations (`no-untyped-def`, `no-untyped-call`, `type-arg`); the other 29 need reading one by one. Adding the annotations touches most functions, so it is a change of its own, reviewed on its own, not a lint fix. Until then mypy is not a hook.
+`mypy --strict` (`2.4.1`) checks `qvc/`, `scripts/`, and `tests/` (`qvc/py.typed` marks the package as typed). `vulture` (`2.16`) flags unused functions, variables, and imports, and `import-linter` (`2.17`) enforces a four-layer architecture (`run -> summary -> models | kernels | data | stats -> circuits`) plus mutual independence of `qvc.models`, `qvc.kernels`, `qvc.data`, and `qvc.stats`. Rejected: leaving `mypy` off or allowing cross-imports between gradient models, kernel SVMs, dataset splitters, and statistical tests.
 
 ### typos
 

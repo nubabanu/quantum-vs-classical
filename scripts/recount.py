@@ -17,6 +17,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -44,7 +45,7 @@ def pinned_versions() -> set[str]:
     return out
 
 
-def leaves(obj, out: list) -> None:
+def leaves(obj: Any, out: list[float | str]) -> None:
     if isinstance(obj, dict):
         for k, v in obj.items():
             if isinstance(k, str) and re.fullmatch(r"\d+(?:\.\d+)?", k):
@@ -65,7 +66,7 @@ def leaves(obj, out: list) -> None:
 
 
 def formats(v: float) -> set[str]:
-    out = set()
+    out: set[str] = set()
     for x in (v, -v, abs(v)):
         out |= {f"{x:.0f}", f"{x:.1f}", f"{x:.2f}", f"{x:.3f}", f"{x:,.0f}", f"{100 * x:.1f}", f"{100 * x:.0f}"}
         out.add(make_tables.g(x))
@@ -76,7 +77,7 @@ def formats(v: float) -> set[str]:
 
 
 def allowed() -> set[str]:
-    values: list = []
+    values: list[float | str] = []
     leaves(json.loads((ROOT / "results" / "summary.json").read_text(encoding="utf-8")), values)
     leaves(json.loads((ROOT / "configs" / "full.json").read_text(encoding="utf-8")), values)
     out: set[str] = pinned_versions()

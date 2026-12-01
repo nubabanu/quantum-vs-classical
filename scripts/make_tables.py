@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 BEGIN = "<!-- results:start -->"
@@ -59,11 +60,11 @@ def ll(x: float) -> str:
     return f"{x:.3f}"
 
 
-def interval_pts(p: dict) -> str:
+def interval_pts(p: dict[str, Any]) -> str:
     return f"{pts(p['mean'])} ({pts(p['low'])} to {pts(p['high'])})"
 
 
-def wtl(p: dict) -> str:
+def wtl(p: dict[str, Any]) -> str:
     return f"{p['wins']}/{p['ties']}/{p['losses']}"
 
 
@@ -134,7 +135,7 @@ def block(results: Path) -> str:
         + " |",
         "|---|" + "---|" * (2 * len(main)),
     ]
-    for shots in [str(x) for x in cfg["shots"]] + ["exact"]:
+    for shots in [*(str(x) for x in cfg["shots"]), "exact"]:
         cells = []
         for m in ("vqc", "qk_svm"):
             for d in main.values():
@@ -187,7 +188,7 @@ def block(results: Path) -> str:
         + " |",
         "|---|" + "---|" * (2 * len(main)),
     ]
-    for p in ["0"] + [str(x) for x in cfg["noise_p"]]:
+    for p in ["0", *(str(x) for x in cfg["noise_p"])]:
         cells = []
         for m in ("vqc", "qk_svm"):
             for d in main.values():

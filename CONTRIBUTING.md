@@ -10,6 +10,9 @@ python -m venv .venv && . .venv/bin/activate         # Python 3.12
 pip install -r requirements-dev.txt
 pip install pre-commit==4.7.0 && pre-commit install  # hooks run before every commit
 pytest -q
+mypy
+vulture
+PYTHONPATH=. lint-imports
 coverage run -m pytest -q && coverage report         # with coverage, as in CI
 python scripts/make_tables.py --check                # the README results match results/summary.json
 python scripts/recount.py                            # every README number is in results/ or the config

@@ -2,19 +2,20 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 from qvc.run import run_job
 
 CFG = json.loads((Path(__file__).resolve().parents[1] / "configs" / "smoke.json").read_text())
 
 
-def _strip(obj):
+def _strip(obj: Any) -> Any:
     if isinstance(obj, dict):
         return {k: _strip(v) for k, v in obj.items() if "seconds" not in k}
     return obj
 
 
-def test_a_job_is_reproducible_from_its_seed():
+def test_a_job_is_reproducible_from_its_seed() -> None:
     a = run_job("moons", 1, CFG, extras=True)
     b = run_job("moons", 1, CFG, extras=True)
     assert _strip(a) == _strip(b)

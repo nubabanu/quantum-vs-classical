@@ -3,13 +3,16 @@ two models is paired: per seed, the difference of their test scores."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
+import numpy.typing as npt
 from scipy import stats as st
 
 LEVEL = 0.95
 
 
-def paired(a, b) -> dict:
+def paired(a: npt.ArrayLike, b: npt.ArrayLike) -> dict[str, Any]:
     """a minus b, per seed. Mean, a t-interval at LEVEL, wins/ties/losses for a, and the exact two-sided sign test
     on the seeds that are not tied."""
     d = np.asarray(a, dtype=float) - np.asarray(b, dtype=float)
@@ -32,15 +35,15 @@ def paired(a, b) -> dict:
     }
 
 
-def mean_interval(a) -> dict:
-    a = np.asarray(a, dtype=float)
-    n = len(a)
-    mean = float(a.mean())
-    half = float(st.t.ppf(0.5 + LEVEL / 2, n - 1) * a.std(ddof=1) / np.sqrt(n)) if n > 1 else float("nan")
+def mean_interval(a: npt.ArrayLike) -> dict[str, Any]:
+    arr = np.asarray(a, dtype=float)
+    n = len(arr)
+    mean = float(arr.mean())
+    half = float(st.t.ppf(0.5 + LEVEL / 2, n - 1) * arr.std(ddof=1) / np.sqrt(n)) if n > 1 else float("nan")
     return {"n": n, "mean": mean, "low": mean - half, "high": mean + half}
 
 
-def verdict(p: dict) -> str:
+def verdict(p: dict[str, Any]) -> str:
     """'higher' or 'lower' when the interval excludes 0, else 'cannot tell'."""
     if p["low"] > 0:
         return "higher"

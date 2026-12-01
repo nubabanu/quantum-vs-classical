@@ -1,5 +1,7 @@
 """The two gradient-trained models get the same budget, and the metrics are the standard ones."""
 
+from typing import Any
+
 import numpy as np
 import pytest
 from pennylane import numpy as pnp
@@ -10,7 +12,7 @@ from qvc import models
 
 
 @pytest.mark.parametrize(("d", "vqc", "mlp"), [(2, 12, 13), (4, 24, 25), (6, 36, 33), (8, 48, 51), (10, 60, 61)])
-def test_mlp_has_about_as_many_parameters_as_the_vqc(d, vqc, mlp):
+def test_mlp_has_about_as_many_parameters_as_the_vqc(d: int, vqc: int, mlp: int) -> None:
     q = models.VQC(d, 3)
     m = models.MLP(d, models.mlp_hidden(d, q.n_params))
     assert q.n_params == vqc
@@ -20,14 +22,15 @@ def test_mlp_has_about_as_many_parameters_as_the_vqc(d, vqc, mlp):
     assert abs(m.n_params - q.n_params) <= (d + 2) / 2
 
 
-def test_adam_finds_the_minimum_of_a_quadratic():
+def test_adam_finds_the_minimum_of_a_quadratic() -> None:
     target = np.array([1.0, -2.0, 0.5])
-    w, curve = models.adam(lambda w: pnp.sum((w - target) ** 2), np.zeros(3), 0.1, 300)
+    pnp_mod: Any = pnp
+    w, curve = models.adam(lambda w_in: pnp_mod.sum((w_in - target) ** 2), np.zeros(3), 0.1, 300)
     np.testing.assert_allclose(w, target, atol=1e-3)
     assert curve[-1] < curve[0]
 
 
-def test_both_models_output_probabilities():
+def test_both_models_output_probabilities() -> None:
     rng = np.random.default_rng(0)
     x = rng.uniform(0, 1, (20, 4))
     for m in (models.VQC(4, 3), models.MLP(4, 4)):
@@ -36,7 +39,7 @@ def test_both_models_output_probabilities():
         assert np.all((p >= 0) & (p <= 1))
 
 
-def test_metrics_match_scikit_learn():
+def test_metrics_match_scikit_learn() -> None:
     rng = np.random.default_rng(1)
     y = rng.integers(0, 2, 50)
     p = rng.uniform(0, 1, 50)
@@ -45,7 +48,7 @@ def test_metrics_match_scikit_learn():
     assert models.accuracy(p, y) == pytest.approx(np.mean((p > 0.5) == y))
 
 
-def test_shot_gradient_converges_to_the_exact_gradient():
+def test_shot_gradient_converges_to_the_exact_gradient() -> None:
     """The parameter-shift gradient read from many shots is the autograd gradient of the same loss, within the
     binomial error; with few shots it scatters around it."""
     import pennylane as qml
@@ -55,14 +58,16 @@ def test_shot_gradient_converges_to_the_exact_gradient():
     x = rng.uniform(0, 1, (12, 2))
     y = rng.integers(0, 2, 12)
     w = m.init(rng)
-    exact = np.asarray(qml.grad(lambda w: models.bce(m.prob(x, w), y))(pnp.array(w, requires_grad=True)))
+    qml_grad: Any = qml.grad
+    pnp_arr: Any = pnp.array
+    exact = np.asarray(qml_grad(lambda w_in: models.bce(m.prob(x, w_in), y))(pnp_arr(w, requires_grad=True)))
     many = models.shot_gradient(m, x, y, w, 10_000_000, np.random.default_rng(0))
     np.testing.assert_allclose(many, exact, atol=2e-2 * np.abs(exact).max())
     few = np.array([models.shot_gradient(m, x, y, w, 100, np.random.default_rng(s)) for s in range(30)])
     assert np.abs(few.mean(0) - exact).max() < np.abs(few - exact).max()
 
 
-def test_shot_training_counts_every_circuit_run():
+def test_shot_training_counts_every_circuit_run() -> None:
     m = models.VQC(2, 2)
     x = np.random.default_rng(5).uniform(0, 1, (10, 2))
     y = (x[:, 0] > 0.5).astype(int)
@@ -71,12 +76,13 @@ def test_shot_training_counts_every_circuit_run():
     assert w.shape == (m.n_params,)
 
 
-def test_chunked_gradient_equals_the_full_batch_gradient(monkeypatch):
+def test_chunked_gradient_equals_the_full_batch_gradient(monkeypatch: pytest.MonkeyPatch) -> None:
     rng = np.random.default_rng(6)
     m = models.VQC(3, 2)
     x = rng.uniform(0, 1, (23, 3))
     y = rng.integers(0, 2, 23)
-    w = pnp.array(m.init(rng), requires_grad=True)
+    pnp_arr: Any = pnp.array
+    w = pnp_arr(m.init(rng), requires_grad=True)
     _, full = models.loss_and_grad(m, x, y)
     monkeypatch.setattr(models, "CHUNK_AMPLITUDES", 5 * 2**3)  # five rows per chunk
     _, chunked = models.loss_and_grad(m, x, y)
@@ -84,7 +90,7 @@ def test_chunked_gradient_equals_the_full_batch_gradient(monkeypatch):
     np.testing.assert_allclose(np.asarray(chunked(w)), np.asarray(full(w)), atol=1e-12)
 
 
-def test_training_is_deterministic_and_lowers_the_loss():
+def test_training_is_deterministic_and_lowers_the_loss() -> None:
     rng = np.random.default_rng(2)
     x = rng.uniform(0, 1, (40, 2))
     y = (x[:, 0] > x[:, 1]).astype(int)
