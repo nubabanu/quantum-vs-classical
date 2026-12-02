@@ -29,3 +29,7 @@ updates:
     groups:
       python:
         patterns: ["*"]
+    ignore:
+      # PennyLane 0.45 requires autograd < 1.9
+      - dependency-name: autograd
+        versions: [">= 1.9.0"]
