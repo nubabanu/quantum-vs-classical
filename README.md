@@ -251,3 +251,5 @@ file, recomputes the summary from the raw records and runs the whole pipeline on
 - Thanasilp et al., Exponential concentration in quantum kernel methods, Nature Communications 15 (2024).
 - Bowles, Ahmed, Schuld, Better than classical? The subtle art of benchmarking quantum machine learning models,
   arXiv:2403.07059 (2024).
+
+**Author:** [Zuhal Karadavut (Zuhal Sicim · @zuhalsicim)](https://zuhalsicimkaradavut.com)
