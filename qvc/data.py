@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Datasets and splits. Every model sees the same features: each column scaled to [0, 1] with the minimum and
 maximum of the training part only (after PCA, also fitted on the training part only, where a dataset uses it)."""
 

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Run every experiment and write the raw records to results/.
 
     python -m qvc.run --config configs/full.json --results results

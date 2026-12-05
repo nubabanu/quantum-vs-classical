@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Paired statistics over seeds. Every seed is one train/test split shared by all models, so the comparison of
 two models is paired: per seed, the difference of their test scores."""
 

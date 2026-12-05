@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Recount every number in README.md against the result files and the config, and list any mismatch.
 
     python scripts/recount.py      # exit 1 on any mismatch (run in CI)

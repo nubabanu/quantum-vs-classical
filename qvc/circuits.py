@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The quantum circuits, written gate by gate in PennyLane so that a noise channel can follow every gate.
 
 Two circuits:

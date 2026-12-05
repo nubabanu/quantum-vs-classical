@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Recompute results/summary.json from results/runs.json and fail if it differs from the committed file.
 
 python scripts/check_summary.py

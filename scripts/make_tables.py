@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Write the results block of README.md from results/summary.json.
 
 python scripts/make_tables.py          # rewrite the block in README.md

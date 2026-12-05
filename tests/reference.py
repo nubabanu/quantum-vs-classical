@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """An independent statevector simulator in plain NumPy (full matrices, wire 0 = most significant bit, the PennyLane
 convention). The tests build the same circuits here and in PennyLane and compare the results."""
 

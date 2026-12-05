@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Every statement in the README's "What I found", "Run it" and "Limits" sections, checked against the result files.
 
 Each test recomputes the claim from results/summary.json (or results/runs.json) and checks that the README quotes

@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Kernel SVM path, shot noise and the noisy kernel circuit."""
 
 from typing import Any

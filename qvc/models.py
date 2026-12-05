@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The two models trained by gradient descent: the VQC and a small MLP with about the same number of parameters.
 
 Both go through the same code: the same loss (binary cross-entropy on p(y=1)), the same Adam, the same number of

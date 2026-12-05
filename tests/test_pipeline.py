@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """One job of the pipeline, twice: the same seed gives the same record, apart from timings."""
 
 import json

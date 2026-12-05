@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Turn results/runs.json into results/summary.json: means, paired differences with intervals, the shot, noise and
 scaling studies, and the cost of the same runs on a QPU. Every figure in the README comes from this file.
 

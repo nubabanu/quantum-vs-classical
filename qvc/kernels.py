@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """Kernel SVMs. The quantum-kernel SVM and the RBF SVM run through the same function: the same SVC on a
 precomputed Gram matrix, the same grid of C values, the same number of bandwidth values, the same 3-fold
 cross-validation. Only the Gram matrix differs. Logistic regression is tuned on the same folds."""

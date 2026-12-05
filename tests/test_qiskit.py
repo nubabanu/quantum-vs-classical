@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Zuhal Karadavut
+
 """The same two circuits built a second time in Qiskit give the same states. Qiskit orders qubits the other way
 round (qubit 0 is the least significant bit), so its statevector is compared after reversing the qubit order."""
 
