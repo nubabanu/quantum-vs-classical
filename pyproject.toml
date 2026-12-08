@@ -3,7 +3,7 @@ name = "quantum-vs-classical"
 version = "1.0.0"
 description = "A variational quantum classifier and a quantum kernel in PennyLane against tuned classical baselines, with paired statistics over seeds, shot noise, a depolarizing noise model and scaling with qubit count."
 requires-python = ">=3.12"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
