@@ -31,13 +31,15 @@ from typing import Any
 import numpy as np
 
 from qvc import stats
+from qvc.summary import MODELS as _SUMMARY_MODELS
+from qvc.summary import QUANTUM as _SUMMARY_QUANTUM
 
 ROOT = Path(__file__).resolve().parents[1]
 READOUT_P = 0.01
 DATASETS = "moons"
-MODELS = ("vqc", "qk_svm", "mlp", "rbf_svm", "logreg")
-CLASSICAL = ("mlp", "rbf_svm", "logreg")
-QUANTUM = ("vqc", "qk_svm")
+MODELS = tuple(_SUMMARY_MODELS)
+QUANTUM = tuple(model for model in MODELS if model in _SUMMARY_QUANTUM)
+CLASSICAL = tuple(model for model in MODELS if model not in _SUMMARY_QUANTUM)
 
 
 def _block(a: list[float], b: list[float]) -> dict[str, Any]:

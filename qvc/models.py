@@ -170,14 +170,11 @@ def train_vqc_with_shots(
     """Adam as in `adam`, but every gradient comes from `shot_gradient`. Returns the weights and the number of
     circuit runs (shots included) the training would take on a QPU."""
     rng = onp.random.default_rng([seed, shots, 3])
-    b1, b2, eps = 0.9, 0.999, 1e-8
-    w = onp.array(w0, dtype=onp.float64)
-    m, v = onp.zeros_like(w), onp.zeros_like(w)
-    for t in range(1, steps + 1):
-        g = shot_gradient(model, x, y, w, shots, rng)
-        m = b1 * m + (1 - b1) * g
-        v = b2 * v + (1 - b2) * g * g
-        w = w - lr * (m / (1 - b1**t)) / (onp.sqrt(v / (1 - b2**t)) + eps)
+
+    def grad(w: Any) -> FloatArray:
+        return shot_gradient(model, x, y, onp.asarray(w, dtype=onp.float64), shots, rng)
+
+    w, _curve = adam(lambda _w: 0.0, w0, lr, steps, grad=grad)
     return w, steps * (2 * model.n_params + 1) * len(x) * shots
 
 

@@ -84,6 +84,22 @@ def test_iqp_feature_map_matches_numpy_and_the_pennylane_template(n: int) -> Non
         assert abs(np.vdot(np.asarray(template()), ours)) == pytest.approx(1.0, abs=1e-12)
 
 
+def test_iqp_inverse_gate_names_are_the_reverse_of_the_forward_names() -> None:
+    """The inverse is the forward gate list written backwards, so the names reverse too."""
+    x = np.array([0.2, 0.5, 0.9, 0.1])
+
+    def names(build: Any) -> list[str]:
+        with qml.queuing.AnnotatedQueue() as q:
+            build()
+        tape = qml.tape.QuantumScript.from_queue(q)
+        return [op.name for op in tape.operations]
+
+    forward = names(lambda: circuits.iqp_ops(x, 4, 0.5, 2))
+    inverse = names(lambda: circuits.iqp_inverse_ops(x, 4, 0.5, 2))
+    assert forward
+    assert inverse == list(reversed(forward))
+
+
 def test_inverse_ops_undo_the_feature_map() -> None:
     rng = np.random.default_rng(2)
     x = rng.uniform(0, 1, (4, 3))
