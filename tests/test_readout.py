@@ -125,3 +125,35 @@ def test_readout_moons_result_is_internally_consistent() -> None:
     assert rebuilt["qk_svm_minus_rbf_svm"] == data["qk_svm_minus_rbf_svm"]
     assert rebuilt["noiseless_accuracies_match_committed_runs"] is True
     assert rebuilt["note"] == data["note"]
+
+
+def test_readout_cache_keys_by_config_and_avoids_stale_scores(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    cfg_a: dict[str, Any] = {"seeds": 1, "steps": 40, "moons_noise": 0.25}
+    cfg_b: dict[str, Any] = {"seeds": 1, "steps": 80, "moons_noise": 0.25}
+    cfg_c: dict[str, Any] = {"seeds": 1, "steps": 40, "moons_noise": 0.35}
+
+    cache_a = readout.cache_dir(cfg_a, readout.READOUT_P, tmp_path)
+    cache_a_again = readout.cache_dir({"moons_noise": 0.25, "steps": 40, "seeds": 1}, readout.READOUT_P, tmp_path)
+    cache_b = readout.cache_dir(cfg_b, readout.READOUT_P, tmp_path)
+    cache_c = readout.cache_dir(cfg_c, readout.READOUT_P, tmp_path)
+
+    assert cache_a == cache_a_again
+    assert len({cache_a, cache_b, cache_c}) == 3
+
+    calls: list[tuple[int, int, float]] = []
+
+    def fake_one_seed(seed: int, cfg: dict[str, Any], p_readout: float) -> dict[str, Any]:
+        calls.append((seed, int(cfg["steps"]), float(cfg["moons_noise"])))
+        score = float(cfg["steps"]) / 100.0 + float(cfg["moons_noise"]) - p_readout
+        return {"seed": seed, "best_quantum_accuracy": score}
+
+    monkeypatch.setattr(readout, "one_seed", fake_one_seed)
+
+    first = readout._job((0, cfg_a, readout.READOUT_P, str(cache_a)))
+    cached = readout._job((0, cfg_a, readout.READOUT_P, str(cache_a)))
+    second = readout._job((0, cfg_b, readout.READOUT_P, str(cache_b)))
+
+    assert cached == first
+    assert second != first
+    assert second["best_quantum_accuracy"] == pytest.approx(0.8 + 0.25 - readout.READOUT_P)
+    assert calls == [(0, 40, 0.25), (0, 80, 0.25)]

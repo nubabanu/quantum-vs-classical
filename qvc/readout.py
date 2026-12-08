@@ -19,6 +19,7 @@ The kernel uses statevector probabilities mixed by the same bit-flip map, which 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -102,6 +103,13 @@ def one_seed(seed: int, cfg: dict[str, Any], p_readout: float) -> dict[str, Any]
     }
 
 
+def cache_dir(cfg: dict[str, Any], p_readout: float = READOUT_P, root: Path = ROOT) -> Path:
+    """Cache directory keyed by the experiment config and readout probability."""
+    payload = json.dumps(cfg, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    key = hashlib.sha256(payload).hexdigest()[:12]
+    return root / ".cache" / f"readout-{DATASETS}-v1-{p_readout}-{key}"
+
+
 def _job(args: tuple[int, dict[str, Any], float, str]) -> dict[str, Any]:
     seed, cfg, p_readout, cache = args
     os.environ.setdefault("OMP_NUM_THREADS", "1")
@@ -110,6 +118,7 @@ def _job(args: tuple[int, dict[str, Any], float, str]) -> dict[str, Any]:
         cached: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
         return cached
     rec = one_seed(seed, cfg, p_readout)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(rec), encoding="utf-8")
     return rec
 
@@ -176,7 +185,7 @@ def assemble(records: list[dict[str, Any]], committed: dict[int, dict[str, float
 
 def main() -> None:
     cfg = json.loads((ROOT / "configs" / "full.json").read_text(encoding="utf-8"))
-    cache = ROOT / ".cache" / f"readout-{DATASETS}-v1-{READOUT_P}"
+    cache = cache_dir(cfg, READOUT_P, ROOT)
     cache.mkdir(parents=True, exist_ok=True)
     jobs = [(seed, cfg, READOUT_P, str(cache)) for seed in range(int(cfg["seeds"]))]
     workers = min(len(jobs), max(1, (os.cpu_count() or 2) - 2))
