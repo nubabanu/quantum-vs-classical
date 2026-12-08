@@ -50,11 +50,7 @@ def tune_svm(
     cross-validated accuracy (ties: the first in grid order), refitted on the whole training part."""
     best: tuple[float, float, float] | None = None
     for bw, (k_tr, _) in grams.items():
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            gs = GridSearchCV(SVC(kernel="precomputed"), {"C": cs}, cv=folds(seed), scoring="accuracy").fit(
-                k_tr, y_train
-            )
+        gs = GridSearchCV(SVC(kernel="precomputed"), {"C": cs}, cv=folds(seed), scoring="accuracy").fit(k_tr, y_train)
         if best is None or gs.best_score_ > best[2]:
             best = (float(bw), float(gs.best_params_["C"]), float(gs.best_score_))
     assert best is not None
@@ -63,8 +59,13 @@ def tune_svm(
 
 def fit_svm(k_tr: FloatArray, k_te: FloatArray, y_train: IntArray, c: float, seed: int) -> tuple[IntArray, FloatArray]:
     """SVC on a precomputed kernel. Labels from the decision function, probabilities from Platt scaling."""
+    # sklearn 1.9 warns that SVC(probability=True) is deprecated. The fit still uses Platt scaling.
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
+        warnings.filterwarnings(
+            "ignore",
+            category=FutureWarning,
+            message=r"The `probability` parameter was deprecated",
+        )
         svc = SVC(kernel="precomputed", C=c, probability=True, random_state=seed).fit(k_tr, y_train)
         pred = onp.asarray(svc.predict(k_te), dtype=onp.int_)
         prob = onp.asarray(svc.predict_proba(k_te)[:, 1], dtype=onp.float64)
