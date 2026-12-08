@@ -98,8 +98,10 @@ decay that depends on gate time, and limited connectivity that adds SWAP gates. 
 The shot study samples the test predictions of the exactly trained VQC. Training on shots ran at two shot counts
 only, with the learning rate the exact run had picked.
 
-Ten splits on small test sets give wide intervals: iris has 30 test flowers, so one flower is 3.3 points. "Cannot
-tell" means the data cannot separate two models, not that they are equal.
+Ten splits on small test sets give wide intervals: iris has 30 test flowers, so one flower is 3.3 points. The
+results block always prints the paired difference between the better quantum model and the best classical model,
+with its 95 % interval, for every dataset. "Cannot tell" means the data cannot separate two models, not that they
+are equal. On breast cancer that interval is negative.
 
 ## Results
 
@@ -136,6 +138,15 @@ in this README against the result files.
 | iris | -0.3 (-1.7 to +1.0), 1/7/2 | -0.7 (-2.2 to +0.8), 1/6/3 | -2.0 (-3.7 to -0.3), 0/5/5 | +2.0 (0.0 to +4.0), 4/6/0 |
 | breast cancer | -4.4 (-6.7 to -2.2), 0/0/10 | +0.4 (-0.2 to +0.9), 5/2/3 | -4.0 (-6.1 to -1.8), 0/1/9 | -0.2 (-0.9 to +0.6), 4/1/5 |
 | circuit labels | -3.2 (-6.1 to -0.2), 2/2/6 | -0.3 (-1.7 to +1.0), 3/4/3 | -6.8 (-9.8 to -3.9), 0/0/10 | +10.3 (+7.1 to +13.6), 10/0/0 |
+
+**Best quantum model minus best classical model**, accuracy points on the same split. For each split this is the higher of the two quantum accuracies minus the higher of the three classical accuracies: mean (95 % interval), then wins/ties/losses for the quantum side.
+
+| dataset | paired difference |
+|---|---|
+| moons | +0.8 (-1.2 to +2.9), 6/1/3 |
+| iris | 0.0 (-1.1 to +1.1), 1/8/1 |
+| breast cancer | -0.7 (-1.1 to -0.3), 1/0/9 |
+| circuit labels | -1.0 (-2.4 to +0.4), 2/3/5 |
 
 Parameters, VQC and MLP: moons 12 and 13, iris 24 and 25, breast cancer 24 and 25, circuit labels 24 and 25. Both trained with Adam for 200 full-batch steps, learning rate picked from 3 values on the same validation split.
 

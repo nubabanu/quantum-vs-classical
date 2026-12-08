@@ -71,6 +71,24 @@ def wtl(p: dict[str, Any]) -> str:
     return f"{p['wins']}/{p['ties']}/{p['losses']}"
 
 
+def best_vs_classical_lines(main: dict[str, Any]) -> list[str]:
+    # Every dataset stays in this table. A "cannot tell" interval still has a paired difference,
+    # and dropping the row would hide the margin the verdict is about.
+    lines = [
+        "",
+        "**Best quantum model minus best classical model**, accuracy points on the same split. "
+        "For each split this is the higher of the two quantum accuracies minus the higher of the "
+        "three classical accuracies: mean (95 % interval), then wins/ties/losses for the quantum side.",
+        "",
+        "| dataset | paired difference |",
+        "|---|---|",
+    ]
+    for name, d in main.items():
+        p = d["best_quantum_minus_best_classical"]
+        lines.append(f"| {NAMES[name]} | {interval_pts(p)}, {wtl(p)} |")
+    return lines
+
+
 def block(results: Path) -> str:
     s = json.loads((results / "summary.json").read_text(encoding="utf-8"))
     cfg = s["config"]
@@ -114,6 +132,8 @@ def block(results: Path) -> str:
     for name, d in main.items():
         cells = [f"{interval_pts(d['pairs_accuracy'][k])}, {wtl(d['pairs_accuracy'][k])}" for k in PAIR_NAMES]
         lines.append(f"| {NAMES[name]} | " + " | ".join(cells) + " |")
+
+    lines += best_vs_classical_lines(main)
 
     params = {name: (d["models"]["vqc"]["params"], d["models"]["mlp"]["params"]) for name, d in main.items()}
     lines += [

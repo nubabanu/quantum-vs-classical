@@ -14,6 +14,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from qvc import stats
+
 ROOT = Path(__file__).resolve().parents[1]
 S = json.loads((ROOT / "results" / "summary.json").read_text(encoding="utf-8"))
 RUNS = json.loads((ROOT / "results" / "runs.json").read_text(encoding="utf-8"))
@@ -53,6 +55,40 @@ def test_no_quantum_model_beat_the_best_classical_one() -> None:
     assert all(v == "cannot tell" for n, v in verdicts.items() if n != "breast_cancer_4")
     b = BC["best_quantum_minus_best_classical"]
     has(FOUND, f"{pt(-b['mean'])} points worse (95 % interval {pt(b['low'])} to {pt(b['high'])})")
+
+
+def test_breast_cancer_margin_is_negative() -> None:
+    """The committed margin is the paired per-split difference, and the summary printer always quotes it."""
+    import sys
+
+    scripts = str(ROOT / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import make_tables
+
+    recs = [r for r in RUNS["records"] if r["dataset"] == "breast_cancer_4"]
+    quantum = [max(r["models"][m]["accuracy"] for m in ("vqc", "qk_svm")) for r in recs]
+    classical = [max(r["models"][m]["accuracy"] for m in ("mlp", "rbf_svm", "logreg")) for r in recs]
+    intended = float(np.mean(np.subtract(quantum, classical)))
+    committed = BC["best_quantum_minus_best_classical"]
+    # The file stores the mean of quantum minus classical. That is the statistic the interval describes.
+    assert intended < 0
+    assert round(intended, 4) == committed["mean"]
+    assert committed["high"] < 0
+    got = stats.paired(quantum, classical)
+    assert got["high"] < 0
+    assert round(got["mean"], 4) == committed["mean"]
+    assert round(got["low"], 4) == committed["low"]
+    assert round(got["high"], 4) == committed["high"]
+
+    printed = make_tables.block(ROOT / "results")
+    for name, row in MAIN.items():
+        margin = row["best_quantum_minus_best_classical"]
+        line = f"| {make_tables.NAMES[name]} | {make_tables.interval_pts(margin)}, {make_tables.wtl(margin)} |"
+        assert line in printed
+    assert make_tables.pts(committed["mean"]).startswith("-")
+    assert make_tables.pts(committed["high"]).startswith("-")
+    has(LIMITS, "always prints the paired difference", "On breast cancer that interval is negative")
 
 
 def test_quantum_kernel_tracks_the_rbf_svm() -> None:
