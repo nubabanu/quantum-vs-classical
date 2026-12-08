@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Zuhal Karadavut
 
 """The readout bit-flip equals its classical confusion map, and results/readout_moons.json agrees with itself."""

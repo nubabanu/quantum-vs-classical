@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 Zuhal Karadavut
 
 """Kernel SVMs. The quantum-kernel SVM and the RBF SVM run through the same function: the same SVC on a
