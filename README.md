@@ -92,8 +92,12 @@ learning rate, C and the bandwidth.
 The VQC and the MLP pick their learning rate on one validation split, the SVMs use 3-fold cross-validation. Each
 matched pair uses the same scheme, but the two pairs differ.
 
-The noise model is one depolarizing channel after every gate. A real device also has readout errors, crosstalk,
-decay that depends on gate time, and limited connectivity that adds SWAP gates. I used no error mitigation.
+The noise model is one depolarizing channel after every gate, and a symmetric readout bit-flip of probability 0.01
+on each measured qubit. On moons, with that readout channel and no gate noise, exact probabilities on the analytic
+simulator give a paired accuracy difference of 0.8 points (95 % interval -0.9 to 2.5) between the better quantum
+model and the best classical model. The per-seed scores are in
+[`results/readout_moons.json`](results/readout_moons.json). A real device also has crosstalk, decay that depends on
+gate time, and limited connectivity that adds SWAP gates. I used no error mitigation.
 
 The shot study samples the test predictions of the exactly trained VQC. Training on shots ran at two shot counts
 only, with the learning rate the exact run had picked.

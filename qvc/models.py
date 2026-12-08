@@ -79,8 +79,8 @@ class VQC:
     def init(self, rng: onp.random.Generator) -> FloatArray:
         return onp.asarray(rng.uniform(0, 2 * onp.pi, size=self.n_params), dtype=onp.float64)
 
-    def prob(self, x: Any, w: Any, p_noise: float = 0.0) -> Any:
-        return circuits.vqc_prob(x, w, self.n, self.layers, p_noise)
+    def prob(self, x: Any, w: Any, p_noise: float = 0.0, p_readout: float = 0.0) -> Any:
+        return circuits.vqc_prob(x, w, self.n, self.layers, p_noise, p_readout)
 
 
 def mlp_hidden(d: int, target: int) -> int:
@@ -107,8 +107,8 @@ class MLP:
             dtype=onp.float64,
         )
 
-    def prob(self, x: Any, w: Any, p_noise: float = 0.0) -> Any:
-        _ = p_noise
+    def prob(self, x: Any, w: Any, p_noise: float = 0.0, p_readout: float = 0.0) -> Any:
+        _ = (p_noise, p_readout)
         pnp_mod: Any = pnp
         d, h = self.d, self.hidden
         w1 = w[: d * h].reshape(d, h)

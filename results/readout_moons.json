@@ -1,0 +1,281 @@
+{
+ "dataset": "moons",
+ "config": "configs/full.json",
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9
+ ],
+ "readout_p": 0.01,
+ "gate_noise_p": 0.0,
+ "readout_channel": "qml.BitFlip",
+ "readout_where": "once, on each measured qubit, immediately before the measurement",
+ "simulator": "analytic",
+ "shots": "none",
+ "devices": "default.mixed for the VQC bit-flip channel; default.qubit statevector probabilities plus the same bit-flip map for the kernel",
+ "classical_baseline": "best of mlp, rbf_svm, logreg on the same split, trained without readout",
+ "quantum_side": "best of vqc and qk_svm after the readout channel; weights and SVM hyperparameters from the noiseless training",
+ "note": "Classical simulator only. This measurement does not show a speed-up.",
+ "noiseless_accuracies_match_committed_runs": true,
+ "paired_accuracy_difference": {
+  "n": 10,
+  "mean": 0.0083,
+  "low": -0.0088,
+  "high": 0.0254,
+  "wins": 6,
+  "ties": 1,
+  "losses": 3,
+  "p_sign": 0.5078,
+  "verdict": "cannot tell"
+ },
+ "vqc_minus_mlp": {
+  "n": 10,
+  "mean": 0.0967,
+  "low": 0.0621,
+  "high": 0.1312,
+  "wins": 9,
+  "ties": 1,
+  "losses": 0,
+  "p_sign": 0.0039,
+  "verdict": "higher"
+ },
+ "qk_svm_minus_rbf_svm": {
+  "n": 10,
+  "mean": 0.0033,
+  "low": -0.0113,
+  "high": 0.018,
+  "wins": 5,
+  "ties": 2,
+  "losses": 3,
+  "p_sign": 0.7266,
+  "verdict": "cannot tell"
+ },
+ "records": [
+  {
+   "seed": 0,
+   "noiseless_accuracy": {
+    "vqc": 0.95,
+    "mlp": 0.8666666666666667,
+    "qk_svm": 0.9333333333333333,
+    "rbf_svm": 0.9333333333333333,
+    "logreg": 0.8666666666666667
+   },
+   "readout_accuracy": {
+    "vqc": 0.95,
+    "qk_svm": 0.9333333333333333
+   },
+   "readout_log_loss": {
+    "vqc": 0.21800506209166615,
+    "qk_svm": 0.19807815384628957
+   },
+   "best_quantum_accuracy": 0.95,
+   "best_classical_accuracy": 0.9333333333333333,
+   "difference": 0.016666666666666607
+  },
+  {
+   "seed": 1,
+   "noiseless_accuracy": {
+    "vqc": 0.9166666666666666,
+    "mlp": 0.7833333333333333,
+    "qk_svm": 0.9166666666666666,
+    "rbf_svm": 0.95,
+    "logreg": 0.8
+   },
+   "readout_accuracy": {
+    "vqc": 0.9166666666666666,
+    "qk_svm": 0.9333333333333333
+   },
+   "readout_log_loss": {
+    "vqc": 0.26020462719933535,
+    "qk_svm": 0.2676234466748107
+   },
+   "best_quantum_accuracy": 0.9333333333333333,
+   "best_classical_accuracy": 0.95,
+   "difference": -0.016666666666666607
+  },
+  {
+   "seed": 2,
+   "noiseless_accuracy": {
+    "vqc": 0.9833333333333333,
+    "mlp": 0.9333333333333333,
+    "qk_svm": 1.0,
+    "rbf_svm": 0.95,
+    "logreg": 0.9166666666666666
+   },
+   "readout_accuracy": {
+    "vqc": 0.9833333333333333,
+    "qk_svm": 0.9833333333333333
+   },
+   "readout_log_loss": {
+    "vqc": 0.16895918390965012,
+    "qk_svm": 0.11232715070882844
+   },
+   "best_quantum_accuracy": 0.9833333333333333,
+   "best_classical_accuracy": 0.95,
+   "difference": 0.033333333333333326
+  },
+  {
+   "seed": 3,
+   "noiseless_accuracy": {
+    "vqc": 0.9333333333333333,
+    "mlp": 0.85,
+    "qk_svm": 0.9333333333333333,
+    "rbf_svm": 0.9666666666666667,
+    "logreg": 0.8333333333333334
+   },
+   "readout_accuracy": {
+    "vqc": 0.9333333333333333,
+    "qk_svm": 0.9333333333333333
+   },
+   "readout_log_loss": {
+    "vqc": 0.24792737908253468,
+    "qk_svm": 0.19652930920592054
+   },
+   "best_quantum_accuracy": 0.9333333333333333,
+   "best_classical_accuracy": 0.9666666666666667,
+   "difference": -0.033333333333333326
+  },
+  {
+   "seed": 4,
+   "noiseless_accuracy": {
+    "vqc": 0.8666666666666667,
+    "mlp": 0.8666666666666667,
+    "qk_svm": 0.9666666666666667,
+    "rbf_svm": 0.9666666666666667,
+    "logreg": 0.85
+   },
+   "readout_accuracy": {
+    "vqc": 0.8666666666666667,
+    "qk_svm": 0.9666666666666667
+   },
+   "readout_log_loss": {
+    "vqc": 0.3324606741988054,
+    "qk_svm": 0.18895159459971433
+   },
+   "best_quantum_accuracy": 0.9666666666666667,
+   "best_classical_accuracy": 0.9666666666666667,
+   "difference": 0.0
+  },
+  {
+   "seed": 5,
+   "noiseless_accuracy": {
+    "vqc": 0.9,
+    "mlp": 0.7666666666666667,
+    "qk_svm": 0.95,
+    "rbf_svm": 0.9666666666666667,
+    "logreg": 0.7833333333333333
+   },
+   "readout_accuracy": {
+    "vqc": 0.9,
+    "qk_svm": 0.95
+   },
+   "readout_log_loss": {
+    "vqc": 0.2551779246141484,
+    "qk_svm": 0.14325659043185354
+   },
+   "best_quantum_accuracy": 0.95,
+   "best_classical_accuracy": 0.9666666666666667,
+   "difference": -0.01666666666666672
+  },
+  {
+   "seed": 6,
+   "noiseless_accuracy": {
+    "vqc": 0.9666666666666667,
+    "mlp": 0.8333333333333334,
+    "qk_svm": 0.9833333333333333,
+    "rbf_svm": 0.9666666666666667,
+    "logreg": 0.8333333333333334
+   },
+   "readout_accuracy": {
+    "vqc": 0.9666666666666667,
+    "qk_svm": 0.9833333333333333
+   },
+   "readout_log_loss": {
+    "vqc": 0.20755590795297288,
+    "qk_svm": 0.09622664657382597
+   },
+   "best_quantum_accuracy": 0.9833333333333333,
+   "best_classical_accuracy": 0.9666666666666667,
+   "difference": 0.016666666666666607
+  },
+  {
+   "seed": 7,
+   "noiseless_accuracy": {
+    "vqc": 0.9166666666666666,
+    "mlp": 0.8166666666666667,
+    "qk_svm": 0.9333333333333333,
+    "rbf_svm": 0.9166666666666666,
+    "logreg": 0.8166666666666667
+   },
+   "readout_accuracy": {
+    "vqc": 0.9166666666666666,
+    "qk_svm": 0.9333333333333333
+   },
+   "readout_log_loss": {
+    "vqc": 0.24955967585996444,
+    "qk_svm": 0.18763527422704707
+   },
+   "best_quantum_accuracy": 0.9333333333333333,
+   "best_classical_accuracy": 0.9166666666666666,
+   "difference": 0.01666666666666672
+  },
+  {
+   "seed": 8,
+   "noiseless_accuracy": {
+    "vqc": 0.9666666666666667,
+    "mlp": 0.8833333333333333,
+    "qk_svm": 0.95,
+    "rbf_svm": 0.9333333333333333,
+    "logreg": 0.8666666666666667
+   },
+   "readout_accuracy": {
+    "vqc": 0.9666666666666667,
+    "qk_svm": 0.95
+   },
+   "readout_log_loss": {
+    "vqc": 0.19560913243276726,
+    "qk_svm": 0.19854829057360796
+   },
+   "best_quantum_accuracy": 0.9666666666666667,
+   "best_classical_accuracy": 0.9333333333333333,
+   "difference": 0.033333333333333326
+  },
+  {
+   "seed": 9,
+   "noiseless_accuracy": {
+    "vqc": 1.0,
+    "mlp": 0.8333333333333334,
+    "qk_svm": 0.9833333333333333,
+    "rbf_svm": 0.9666666666666667,
+    "logreg": 0.8166666666666667
+   },
+   "readout_accuracy": {
+    "vqc": 1.0,
+    "qk_svm": 0.9833333333333333
+   },
+   "readout_log_loss": {
+    "vqc": 0.21908906948236317,
+    "qk_svm": 0.15678535328029355
+   },
+   "best_quantum_accuracy": 1.0,
+   "best_classical_accuracy": 0.9666666666666667,
+   "difference": 0.033333333333333326
+  }
+ ],
+ "environment": {
+  "python": "3.12.10",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+  "pennylane": "0.45.1",
+  "numpy": "2.5.5"
+ },
+ "wall_seconds": 25.5,
+ "workers": 10
+}
