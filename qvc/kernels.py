@@ -128,6 +128,44 @@ def shot_gram_test(k: FloatArray, shots: int, rng: onp.random.Generator) -> Floa
     return onp.asarray(rng.binomial(shots, onp.clip(k, 0, 1)) / shots, dtype=onp.float64)
 
 
+def _paired_readout_zero(
+    xa: FloatArray, xb: FloatArray, bandwidth: float, repeats: int, p_readout: float
+) -> FloatArray:
+    """P(0...0) for already-paired rows (xa[k], xb[k]) after symmetric readout and no gate noise.
+
+    Statevector probabilities, then the bit-flip confusion map. That map equals ``qml.BitFlip`` on every
+    qubit before the measurement; the kernel test checks the equality on a small batch. Chunked so a
+    moons Gram matrix stays on the analytic statevector simulator.
+    """
+    out = onp.empty(len(xa), dtype=onp.float64)
+    chunk = 2048
+    for start in range(0, len(xa), chunk):
+        sl = slice(start, start + chunk)
+        probs = circuits.kernel_probs(xa[sl], xb[sl], bandwidth, repeats)
+        out[sl] = circuits.zero_prob_after_readout(probs, p_readout)
+    return out
+
+
+def readout_grams(
+    x_train: FloatArray, x_test: FloatArray, bandwidth: float, repeats: int, p_readout: float
+) -> tuple[FloatArray, FloatArray]:
+    """Train and test Gram matrices with a symmetric readout bit-flip on every qubit and no gate noise.
+
+    Every entry, the diagonal too, is P(0...0) after that channel. As in ``noisy_grams``, each training
+    pair is measured once (lower index first) and mirrored. The test matrix is U(x_test) then
+    U(x_train)^dagger, the same order as ``noisy_kernel``.
+    """
+    n = len(x_train)
+    rows, cols = onp.triu_indices(n, 0)
+    upper = onp.zeros((n, n), dtype=onp.float64)
+    upper[rows, cols] = _paired_readout_zero(x_train[rows], x_train[cols], bandwidth, repeats, p_readout)
+    k_tr = onp.asarray(upper + onp.triu(upper, 1).T, dtype=onp.float64)
+    ia = onp.repeat(onp.arange(len(x_test)), n)
+    ib = onp.tile(onp.arange(n), len(x_test))
+    k_te = _paired_readout_zero(x_test[ia], x_train[ib], bandwidth, repeats, p_readout).reshape(len(x_test), n)
+    return k_tr, k_te
+
+
 def noisy_grams(
     x_train: FloatArray, x_test: FloatArray, bandwidth: float, repeats: int, p: float
 ) -> tuple[FloatArray, FloatArray]:

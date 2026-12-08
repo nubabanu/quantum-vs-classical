@@ -16,7 +16,9 @@ Two circuits:
   estimates as the probability of reading 0...0 after U(x')^dagger U(x).
 
 Noise model: a single-qubit depolarizing channel with probability p on every wire a gate touched,
-after every gate (``default.mixed``). p = 0 gives the noiseless circuit.
+after every gate (``default.mixed``). p = 0 gives the noiseless circuit. Readout error, when
+``p_readout`` > 0, is a separate symmetric bit-flip (``qml.BitFlip``) on each measured qubit, applied
+once immediately before the measurement. It is not applied after every gate. p_readout = 0 inserts nothing.
 """
 
 from __future__ import annotations
@@ -36,6 +38,13 @@ def _noise(p: float, wires: Sequence[int]) -> None:
     if p > 0:
         for w in wires:
             qml.DepolarizingChannel(p, wires=w)
+
+
+def _readout(p: float, wires: Sequence[int]) -> None:
+    """Symmetric readout error on the qubits about to be measured. p = 0 inserts nothing."""
+    if p > 0.0:
+        for w in wires:
+            qml.BitFlip(p, wires=w)
 
 
 def ring(n: int) -> list[tuple[int, int]]:
@@ -96,23 +105,25 @@ def _device(name: str, n: int) -> Any:
 
 
 @cache
-def vqc_qnode(n: int, layers: int, p: float = 0.0) -> Callable[[Any, Any], Any]:
-    """QNode (x, weights) -> <Z_0>. Noiseless on default.qubit (backprop), noisy on default.mixed."""
-    dev = _device("default.mixed" if p > 0 else "default.qubit", n)
+def vqc_qnode(n: int, layers: int, p: float = 0.0, p_readout: float = 0.0) -> Callable[[Any, Any], Any]:
+    """QNode (x, weights) -> <Z_0>. Noiseless on default.qubit (backprop). Gate noise or readout uses
+    default.mixed. The readout bit-flip acts only on qubit 0, the qubit this circuit measures."""
+    dev = _device("default.mixed" if p > 0.0 or p_readout > 0.0 else "default.qubit", n)
     qnode_fn: Any = qml.qnode
 
     def circuit(x: Any, weights: Any) -> Any:
         vqc_ops(x, weights, n, layers, p)
+        _readout(p_readout, [0])
         return qml.expval(qml.PauliZ(0))
 
     wrapped: Callable[[Any, Any], Any] = qnode_fn(dev, interface="autograd", diff_method="backprop")(circuit)
     return wrapped
 
 
-def vqc_prob(x: Any, flat_weights: Any, n: int, layers: int, p: float = 0.0) -> Any:
-    """p(y=1) for every row of x: the Born probability of reading 1 on qubit 0."""
+def vqc_prob(x: Any, flat_weights: Any, n: int, layers: int, p: float = 0.0, p_readout: float = 0.0) -> Any:
+    """p(y=1) for every row of x: the Born probability of reading 1 on qubit 0, after readout error."""
     w = flat_weights.reshape(layers, n, 2)
-    z = vqc_qnode(n, layers, p)(x, w)
+    z = vqc_qnode(n, layers, p, p_readout)(x, w)
     return (1.0 - z) / 2.0
 
 
@@ -141,15 +152,17 @@ def fidelity_kernel(
 
 
 @cache
-def _kernel_circuit_qnode(n: int, repeats: int, p: float) -> Callable[[Any, Any, float], Any]:
+def _kernel_circuit_qnode(n: int, repeats: int, p: float, p_readout: float = 0.0) -> Callable[[Any, Any, float], Any]:
     """The circuit a QPU runs for one kernel entry: U(x), then U(x')^dagger gate by gate in reverse order,
-    then read every qubit. With p > 0 the channel follows every gate of both halves."""
-    dev = _device("default.mixed" if p > 0 else "default.qubit", n)
+    then read every qubit. With p > 0 the depolarizing channel follows every gate of both halves. With
+    p_readout > 0 a bit-flip channel acts on every qubit once, immediately before the measurement."""
+    dev = _device("default.mixed" if p > 0.0 or p_readout > 0.0 else "default.qubit", n)
     qnode_fn: Any = qml.qnode
 
     def circuit(xa: Any, xb: Any, bandwidth: float) -> Any:
         iqp_ops(xa, n, bandwidth, repeats, p)
         iqp_inverse_ops(xb, n, bandwidth, repeats, p)
+        _readout(p_readout, range(n))
         return qml.probs(wires=range(n))
 
     wrapped: Callable[[Any, Any, float], Any] = qnode_fn(dev, interface="numpy")(circuit)
@@ -171,17 +184,50 @@ def iqp_inverse_ops(x: Any, n: int, bandwidth: float, repeats: int, p: float = 0
             _noise(p, [i])
 
 
+def kernel_probs(
+    xa: npt.NDArray[onp.floating[Any]],
+    xb: npt.NDArray[onp.floating[Any]],
+    bandwidth: float,
+    repeats: int,
+    p: float = 0.0,
+    p_readout: float = 0.0,
+) -> npt.NDArray[onp.float64]:
+    """Computational-basis probabilities of the compute-uncompute circuit for the row pairs (xa[k], xb[k]).
+    Shape (..., 2**n)."""
+    n = int(xa.shape[-1])
+    probs = _kernel_circuit_qnode(n, repeats, p, p_readout)(xa, xb, bandwidth)
+    return onp.asarray(probs, dtype=onp.float64)
+
+
+def zero_prob_after_readout(probs: npt.NDArray[onp.floating[Any]], p_readout: float) -> npt.NDArray[onp.float64]:
+    """P(0...0) after an independent bit-flip of probability ``p_readout`` on every qubit.
+
+    ``probs`` has shape (..., 2**n), PennyLane's computational-basis order. For the all-zero outcome only
+    the Hamming weight of each basis state matters. This is the classical confusion map of ``qml.BitFlip``
+    before ``qml.probs``. A test checks it against ``kernel_entries`` with the channel itself.
+    """
+    dist = onp.asarray(probs, dtype=onp.float64)
+    n_states = int(dist.shape[-1])
+    n = n_states.bit_length() - 1
+    if (1 << n) != n_states:
+        raise ValueError("probability vector length is not a power of two")
+    weights = onp.empty(n_states, dtype=onp.float64)
+    for i in range(n_states):
+        wt = i.bit_count()
+        weights[i] = (1.0 - p_readout) ** (n - wt) * p_readout**wt
+    return onp.asarray(dist @ weights, dtype=onp.float64)
+
+
 def kernel_entries(
     xa: npt.NDArray[onp.floating[Any]],
     xb: npt.NDArray[onp.floating[Any]],
     bandwidth: float,
     repeats: int,
     p: float = 0.0,
+    p_readout: float = 0.0,
 ) -> npt.NDArray[onp.float64]:
-    """P(0...0) of the compute-uncompute circuit for the row pairs (xa[k], xb[k])."""
-    n = xa.shape[-1]
-    probs = _kernel_circuit_qnode(n, repeats, p)(xa, xb, bandwidth)
-    return onp.asarray(probs, dtype=onp.float64)[..., 0]
+    """P(0...0) of the compute-uncompute circuit for the row pairs (xa[k], xb[k]), after readout error."""
+    return kernel_probs(xa, xb, bandwidth, repeats, p, p_readout)[..., 0]
 
 
 @cache

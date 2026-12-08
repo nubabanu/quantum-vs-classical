@@ -8,8 +8,8 @@
 Three checks:
 1. The results block, regenerated from results/summary.json by make_tables.py, equals the block in the README.
 2. Independently of how the block was written: every number in the block is found among the values of
-   results/summary.json and configs/full.json, directly or after one of the formats the tables use
-   (share to percent with one decimal, three or two decimals, whole numbers, thousands separators).
+   results/summary.json, results/readout_moons.json and configs/full.json, directly or after one of the formats
+   the tables use (share to percent with one decimal, three or two decimals, whole numbers, thousands separators).
 3. Every number in the prose outside the block (code blocks and the reading list excepted) is found the same way,
    or is a version the project pins, or one of the few constants listed in PROSE_CONSTANTS.
 """
@@ -82,6 +82,7 @@ def formats(v: float) -> set[str]:
 def allowed() -> set[str]:
     values: list[float | str] = []
     leaves(json.loads((ROOT / "results" / "summary.json").read_text(encoding="utf-8")), values)
+    leaves(json.loads((ROOT / "results" / "readout_moons.json").read_text(encoding="utf-8")), values)
     leaves(json.loads((ROOT / "configs" / "full.json").read_text(encoding="utf-8")), values)
     out: set[str] = pinned_versions()
     for v in values:
